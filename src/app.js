@@ -1,0 +1,222 @@
+/* RVW デモアプリ — 全レイヤーを EventBus で配線する参照実装。
+ * ここが「どのモジュールとどのモジュールも直接依存しない」ことの証明になる。 */
+import { EventBus } from './core/event-bus.js';
+import { jaLabel } from './core/coco-names.js';
+import { attachEnrichment } from './core/knowledge.js';
+import { CameraSource, ImageSource } from './camera/sources.js';
+import { VisionEngine } from './infer/engine.js';
+import { OverlayRenderer } from './viz/overlay.js';
+import { VisionStore } from './memory/store.js';
+import { BroadcastTransport, NullTransport } from './net/transport.js';
+import { ClipIdentifier } from './identify/identifier.js';
+
+const $ = (id) => document.getElementById(id);
+const sessionId = (crypto.randomUUID ? crypto.randomUUID() : String(Date.now())).slice(0, 8);
+
+const params = new URLSearchParams(location.search);
+const bus = new EventBus();
+
+/* モデル差し替え: ?model=yoloe で同梱YOLOE、?model=<url>&names=<url> で任意モデル */
+const modelParam = params.get('model');
+const modelUrl = modelParam === 'yoloe' ? 'models/yoloe-11s-rvw.onnx'
+  : modelParam || window.__RVW_MODEL_URL__ || 'models/yolov10n.onnx';
+const namesUrl = modelParam === 'yoloe' ? 'models/yoloe-11s-rvw.names.json'
+  : params.get('names');
+
+const engine = new VisionEngine(bus, {
+  modelUrl,
+  namesUrl,
+  backend: params.get('backend') || 'auto'
+});
+const overlay = new OverlayRenderer($('overlay'));
+const store = new VisionStore();
+let transport = new NullTransport();
+let source = null;
+
+/* ---------- ログ ---------- */
+const logEl = $('log');
+function log(msg, cls = '') {
+  const line = document.createElement('div');
+  line.className = 'log-line ' + cls;
+  const t = new Date();
+  line.textContent = `${t.toLocaleTimeString('ja-JP')} ${msg}`;
+  logEl.prepend(line);
+  while (logEl.childNodes.length > 80) logEl.removeChild(logEl.lastChild);
+}
+
+/* ---------- バス配線: 可視化 ---------- */
+bus.on('tracks', (tracks) => overlay.draw(tracks));
+
+/* ---------- バス配線: ステータス ---------- */
+bus.on('engine:ready', ({ backend }) => {
+  $('badge-backend').textContent = backend.toUpperCase();
+  $('badge-backend').dataset.state = backend;
+  log(`エンジン起動 (バックエンド: ${backend})`, 'ok');
+});
+bus.on('engine:error', ({ message }) => log(`エラー: ${message}`, 'err'));
+bus.on('stats', (s) => {
+  $('stat-cam').textContent = s.cameraFps.toFixed(1);
+  $('stat-infer').textContent = s.inferFps.toFixed(1);
+  $('stat-ms').textContent = s.inferMs.toFixed(0);
+});
+
+/* ---------- バス配線: 同定イベント → ログ / メモリ / 送信 ---------- */
+bus.on('object:appeared', (obj) => {
+  log(`出現 ${jaLabel(obj.label)} #${obj.id} (${(obj.score * 100) | 0}%)`, 'appear');
+  store.append(evt('appear', obj)).then(refreshMemory);
+  transport.send(evt('appear', obj));
+});
+bus.on('object:lost', (obj) => {
+  const sec = (obj.durationMs / 1000).toFixed(1);
+  log(`消失 ${jaLabel(obj.label)} #${obj.id} (滞在 ${sec}秒)`, 'lost');
+  store.append(evt('lost', obj)).then(refreshMemory);
+  transport.send(evt('lost', obj));
+});
+bus.on('object:enriched', ({ id, label, info }) => {
+  log(`知識 ${jaLabel(label)} #${id} — ${info.note}`, 'enrich');
+});
+attachEnrichment(bus);
+
+function evt(kind, obj) {
+  return {
+    kind, sessionId,
+    id: obj.id, label: obj.label, cls: obj.cls,
+    score: Math.round(obj.score * 1000) / 1000,
+    bbox: obj.bbox.map(v => Math.round(v * 1000) / 1000),
+    durationMs: kind === 'lost' ? Math.round(obj.durationMs) : undefined,
+    ts: Date.now()
+  };
+}
+
+/* ---------- メモリパネル ---------- */
+async function refreshMemory() {
+  const [counts, total] = await Promise.all([store.countByLabel(), store.total()]);
+  $('mem-total').textContent = total;
+  const top = Object.entries(counts).sort((a, b) => b[1] - a[1]).slice(0, 8);
+  $('mem-counts').innerHTML = top
+    .map(([l, n]) => `<span class="chip">${jaLabel(l)} <b>${n}</b></span>`)
+    .join('') || '<span class="dim">まだ記録なし</span>';
+}
+$('btn-mem-clear').onclick = async () => { await store.clear(); refreshMemory(); log('メモリを消去', ''); };
+
+/* ---------- 送受信 ---------- */
+$('chk-share').onchange = async (e) => {
+  transport.close();
+  if (e.target.checked) {
+    transport = new BroadcastTransport();
+    await transport.connect();
+    transport.onMessage((m) => {
+      if (m.sessionId === sessionId) return; // 自分のechoは無視
+      log(`受信[${m.sessionId}] ${m.kind === 'appear' ? '出現' : '消失'} ${jaLabel(m.label)}`, 'rx');
+    });
+    log('タブ間共有 ON (BroadcastChannel)', 'ok');
+  } else {
+    transport = new NullTransport();
+    log('タブ間共有 OFF', '');
+  }
+};
+
+/* ---------- ソース制御 ---------- */
+const stage = $('stage');
+async function startSource(s) {
+  await stopSource();
+  source = s;
+  await source.start((bitmap, ts) => engine.push(bitmap, ts));
+  source.el.className = 'media';
+  stage.insertBefore(source.el, $('overlay'));
+  stage.style.aspectRatio = `${source.width} / ${source.height}`;
+  engine.tracker.reset();
+  overlay.resize();
+}
+async function stopSource() {
+  if (source) { source.stop(); source.el.remove(); source = null; }
+  overlay.clear();
+}
+
+$('btn-camera').onclick = async () => {
+  try {
+    await startSource(new CameraSource());
+    log('カメラ開始', 'ok');
+  } catch (e) { log(`カメラ失敗: ${e.message}`, 'err'); }
+};
+$('btn-test').onclick = async () => {
+  await startSource(new ImageSource(window.__RVW_TEST_IMAGE__ || 'assets/bus.jpg', { fps: 10 }));
+  log('テスト画像で駆動', 'ok');
+};
+$('btn-stop').onclick = async () => { await stopSource(); log('停止', ''); };
+
+/* ---------- パラメータUI ---------- */
+/* ---------- ゼロショット同定 (MobileCLIP) ---------- */
+let identifier = null;
+
+/* ピクセルアクセスの注入点: 現在のプレビュー要素からbboxを切り出す */
+async function cropFromPreview(bbox) {
+  if (!source || !source.el || !source.width) return null;
+  const sx = bbox[0] * source.width, sy = bbox[1] * source.height;
+  const sw = bbox[2] * source.width, sh = bbox[3] * source.height;
+  if (sw < 12 || sh < 12) return null;
+  try { return await createImageBitmap(source.el, sx, sy, sw, sh); }
+  catch (_) { return null; }
+}
+
+$('btn-labels').onclick = async () => {
+  const labels = $('inp-labels').value.split(/[,、]/).map(s => s.trim()).filter(Boolean);
+  if (!labels.length) return;
+  if (!identifier) {
+    identifier = new ClipIdentifier(bus, { cropProvider: cropFromPreview });
+    $('clip-status').textContent = 'モデルロード中… (初回は数十MB取得)';
+    try {
+      await identifier.init();
+    } catch (e) {
+      $('clip-status').textContent = 'ロード失敗: ' + e.message;
+      identifier = null;
+      return;
+    }
+  }
+  identifier.setLabels(labels);
+};
+bus.on('identify:ready', ({ model }) => {
+  $('clip-status').textContent = `稼働中: ${model}`;
+  log(`CLIP同定 起動 (${model})`, 'ok');
+});
+bus.on('identify:labels', ({ count }) => log(`同定語彙 ${count}件を適用`, 'ok'));
+bus.on('identify:error', ({ message }) => log(`CLIPエラー: ${message}`, 'err'));
+bus.on('object:identified', (r) => {
+  if (!r.clipLabel) return;
+  log(`同定 #${r.id} ${jaLabel(r.label)} ≒ "${r.clipLabel}" (類似度 ${r.clipScore.toFixed(2)})`, 'ident');
+  const tr = engine.tracker.tracks.find(t => t.id === r.id);
+  if (tr) tr.clipLabel = r.clipLabel;
+  // 埋め込み(512次元)ごと一次情報メモリへ — 後段の類似検索・クラスタリングの素材
+  store.append({
+    kind: 'identify', sessionId, id: r.id, label: r.clipLabel, cls: -1,
+    score: Math.round(r.clipScore * 1000) / 1000,
+    embedding: [...r.embedding].map(v => Math.round(v * 10000) / 10000),
+    ts: Date.now()
+  });
+});
+
+$('rng-conf').oninput = (e) => {
+  const v = +e.target.value / 100;
+  $('val-conf').textContent = v.toFixed(2);
+  engine.setConf(v);
+};
+$('sel-rate').onchange = (e) => {
+  const fps = +e.target.value;
+  engine.setInferInterval(fps === 0 ? 0 : 1000 / fps);
+  log(fps === 0 ? '推論レート: 最大' : `推論レート: ${fps}fps上限 (発熱対策)`, '');
+};
+
+window.addEventListener('resize', () => overlay.resize());
+
+/* ---------- 起動 ---------- */
+(async () => {
+  $('badge-backend').textContent = '起動中…';
+  await store.open();
+  refreshMemory();
+  try {
+    await engine.init();
+  } catch (e) {
+    log(`初期化失敗: ${e.message}`, 'err');
+    $('badge-backend').textContent = 'ERROR';
+  }
+})();

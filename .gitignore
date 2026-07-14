@@ -1,0 +1,9 @@
+# 再エクスポート用の重み (巨大・GitHub上限超過のためリポジトリに含めない)
+models/mobileclip_blt.ts
+models/yoloe-11s-seg.pt
+models/*.pt
+
+__pycache__/
+node_modules/
+.DS_Store
+.vercel/
