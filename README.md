@@ -73,14 +73,26 @@ VisionEngine ── infer-worker.js (別スレッド)  … ORT Web / YOLOv10n
 テキストプロンプトがONNXに再パラメータ化で焼き込まれるため、実行時のテキストエンコーダは不要。
 (再エクスポートには models/yoloe-11s-seg.pt と mobileclip_blt.ts=572MB を使用)
 
-## ゼロショット同定層 (MobileCLIP, v0.2で実装済み)
+## ゼロショット同定層 v2 (継続観測・多軸)
 
-UIの「ゼロショット同定」に語彙をカンマ区切りで入力→適用。
-- Transformers.js + **Xenova/mobileclip_s0** (q8) を module worker で実行 (失敗時 CLIP-ViT-B/16 に自動フォールバック)
-- `object:appeared` を購読し、プレビューからクロップ→512次元埋め込み→コサイン照合
-- 結果は `object:identified` で還流、オーバーレイに「ヒト≒man in warm coat」形式で二段表示
-- **埋め込みは一次情報メモリに保存**され、後段の類似検索・クラスタリングの素材になる
-- 注意: CLIPは英語プロンプトが安定。スコアは生コサイン(0.1〜0.35程度)で、ラベル間の相対順位で解釈する
+UIの「ゼロショット同定」に **1行=1軸** で語彙を入力→適用。
+
+```
+人物@person: businessman, tourist, worker, child
+上着@person: fur coat, black jacket, hoodie, suit
+色: black, white, beige, red, blue
+```
+
+- `軸名@yoloラベル: …` で「この検出クラスにだけ適用」(人に乗り物軸が付く誤適用を防止)
+- **継続観測**: 追跡中の個体を約1.5秒ごとに再観測し、埋め込みを蓄積した平均で判定
+  → 観測回数が増えるほど安定 (ログの `[n回目]` が票数)
+- スコアは softmax確率 (%)。どのラベルにも似ていない軸 (コサイン<0.10) は「—」で非表示
+- **モデル自動選択**: デスクトップ=CLIP-B/16 (高精度) / モバイル=MobileCLIP-S0 (軽量)。
+  `?clip=s0|s1|s2|b16` で明示切替
+- 最終同定 (消失時の平均埋め込み+全軸の結論) を一次情報メモリに保存
+- 検証実績: バス→"electric city bus" 89%、毛皮コート→"man in warm fur coat" 97% (B/16)。
+  S0では同ケースを誤答するため、精度が要る場面ではB/16以上を使う
+- 注意: CLIPは英語プロンプトが安定。1軸2ラベル以上必要
 
 ## 既知の制約 (リサーチ由来)
 
