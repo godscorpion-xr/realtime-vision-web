@@ -9,6 +9,7 @@ import { OverlayRenderer } from './viz/overlay.js';
 import { VisionStore } from './memory/store.js';
 import { BroadcastTransport, NullTransport } from './net/transport.js';
 import { ClipIdentifier } from './identify/identifier.js';
+import { ThreeLayer } from './viz/three-layer.js';
 
 const $ = (id) => document.getElementById(id);
 const sessionId = (crypto.randomUUID ? crypto.randomUUID() : String(Date.now())).slice(0, 8);
@@ -194,6 +195,24 @@ bus.on('object:identified', (r) => {
     ts: Date.now()
   });
 });
+
+/* ---------- 3D演出レイヤー (Three.js) ---------- */
+let threeLayer = null;
+$('chk-three').onchange = async (e) => {
+  if (e.target.checked) {
+    if (!threeLayer) threeLayer = new ThreeLayer(stage, bus);
+    try {
+      await threeLayer.enable();
+      log('3D演出 ON (Three.js)', 'ok');
+    } catch (err) {
+      log(`Three.js読込失敗: ${err.message}`, 'err');
+      e.target.checked = false;
+    }
+  } else if (threeLayer) {
+    threeLayer.disable();
+    log('3D演出 OFF', '');
+  }
+};
 
 $('rng-conf').oninput = (e) => {
   const v = +e.target.value / 100;

@@ -22,6 +22,7 @@ const MODULES = [
   'src/memory/store.js',
   'src/net/transport.js',
   'src/identify/identifier.js',
+  'src/viz/three-layer.js',
   'src/app.js'
 ];
 
