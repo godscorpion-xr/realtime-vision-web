@@ -8,7 +8,7 @@ import { VisionEngine } from './infer/engine.js';
 import { OverlayRenderer } from './viz/overlay.js';
 import { VisionStore } from './memory/store.js';
 import { BroadcastTransport, NullTransport } from './net/transport.js';
-import { ClipIdentifier } from './identify/identifier.js';
+import { ClipIdentifier, parseLabelGroups } from './identify/identifier.js';
 import { ThreeLayer } from './viz/three-layer.js';
 
 const $ = (id) => document.getElementById(id);
@@ -150,21 +150,35 @@ $('btn-stop').onclick = async () => { await stopSource(); log('停止', ''); };
 /* ---------- ゼロショット同定 (MobileCLIP) ---------- */
 let identifier = null;
 
-/* ピクセルアクセスの注入点: 現在のプレビュー要素からbboxを切り出す */
+/* ピクセルアクセスの注入点: プレビュー要素からbboxを高品質クロップ。
+ * 小さすぎる対象は照合精度が落ちるため、短辺224px程度へ高品質リサイズする */
 async function cropFromPreview(bbox) {
   if (!source || !source.el || !source.width) return null;
   const sx = bbox[0] * source.width, sy = bbox[1] * source.height;
   const sw = bbox[2] * source.width, sh = bbox[3] * source.height;
   if (sw < 12 || sh < 12) return null;
-  try { return await createImageBitmap(source.el, sx, sy, sw, sh); }
+  let scale = 224 / Math.min(sw, sh);              // 短辺を224に
+  scale = Math.min(scale, 3, 448 / Math.max(sw, sh)); // 過剰拡大と巨大化を抑制
+  const opts = scale < 1 || scale > 1.05
+    ? { resizeWidth: Math.round(sw * scale), resizeHeight: Math.round(sh * scale), resizeQuality: 'high' }
+    : undefined;
+  try { return await createImageBitmap(source.el, sx, sy, sw, sh, opts); }
   catch (_) { return null; }
 }
 
+const identifiedNow = new Map(); // id → 最新の同定結果 (消失時に最終記録を書く)
+
 $('btn-labels').onclick = async () => {
-  const labels = $('inp-labels').value.split(/[,、]/).map(s => s.trim()).filter(Boolean);
-  if (!labels.length) return;
+  const groups = parseLabelGroups($('inp-labels').value);
+  if (!groups.length) { log('語彙が空です (1軸につき2ラベル以上必要)', 'err'); return; }
   if (!identifier) {
-    identifier = new ClipIdentifier(bus, { cropProvider: cropFromPreview });
+    // 既定モデル: デスクトップは高精度 B/16、モバイルは軽量 S0 (iOSメモリ上限対策)。
+    // ?clip=s0|s1|s2|b16 で明示切替可
+    const isMobile = /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent);
+    identifier = new ClipIdentifier(bus, {
+      cropProvider: cropFromPreview,
+      model: params.get('clip') || (isMobile ? 's0' : 'b16')
+    });
     $('clip-status').textContent = 'モデルロード中… (初回は数十MB取得)';
     try {
       await identifier.init();
@@ -174,26 +188,42 @@ $('btn-labels').onclick = async () => {
       return;
     }
   }
-  identifier.setLabels(labels);
+  identifier.setLabelGroups(groups);
 };
 bus.on('identify:ready', ({ model }) => {
   $('clip-status').textContent = `稼働中: ${model}`;
   log(`CLIP同定 起動 (${model})`, 'ok');
 });
-bus.on('identify:labels', ({ count }) => log(`同定語彙 ${count}件を適用`, 'ok'));
+bus.on('identify:labels', ({ groups, count }) => log(`同定語彙: ${groups}軸 ${count}ラベルを適用`, 'ok'));
 bus.on('identify:error', ({ message }) => log(`CLIPエラー: ${message}`, 'err'));
+
 bus.on('object:identified', (r) => {
-  if (!r.clipLabel) return;
-  log(`同定 #${r.id} ${jaLabel(r.label)} ≒ "${r.clipLabel}" (類似度 ${r.clipScore.toFixed(2)})`, 'ident');
+  if (!r.axes || !r.axes.length) return;
+  const active = r.axes.filter(a => !a.suppressed);
+  // 確信度の高い軸だけをラベル表示に採用 (低確信は「?」付き)
+  const parts = active.map(a =>
+    a.prob >= 0.5 ? a.label : (a.prob >= 0.3 ? a.label + '?' : null)).filter(Boolean);
+  const text = r.axes.map(a =>
+    a.suppressed ? `${a.axis}:—` : `${a.axis}:${a.label} ${(a.prob * 100) | 0}%`).join(' / ');
+  log(`同定[${r.n}回目] #${r.id} ${jaLabel(r.label)} → ${text}`, 'ident');
   const tr = engine.tracker.tracks.find(t => t.id === r.id);
-  if (tr) tr.clipLabel = r.clipLabel;
-  // 埋め込み(512次元)ごと一次情報メモリへ — 後段の類似検索・クラスタリングの素材
+  if (tr) tr.clipLabel = parts.join('・') || null;
+  identifiedNow.set(r.id, r);
+});
+
+// 消失時に「最終同定」を一次情報メモリへ書く (観測を重ねた最も確かな結果だけを残す)
+bus.on('object:lost', (obj) => {
+  const r = identifiedNow.get(obj.id);
+  if (!r) return;
+  identifiedNow.delete(obj.id);
   store.append({
-    kind: 'identify', sessionId, id: r.id, label: r.clipLabel, cls: -1,
-    score: Math.round(r.clipScore * 1000) / 1000,
+    kind: 'identify', sessionId, id: obj.id,
+    label: r.axes[0] ? r.axes[0].label : obj.label, cls: -1,
+    votes: r.n,
+    axes: r.axes.map(a => ({ axis: a.axis, label: a.label, prob: Math.round(a.prob * 1000) / 1000 })),
     embedding: [...r.embedding].map(v => Math.round(v * 10000) / 10000),
     ts: Date.now()
-  });
+  }).then(refreshMemory);
 });
 
 /* ---------- 3D演出レイヤー (Three.js) ---------- */
@@ -226,6 +256,9 @@ $('sel-rate').onchange = (e) => {
 };
 
 window.addEventListener('resize', () => overlay.resize());
+
+/* ---------- デバッグ用ハンドル (console/検証から内部状態にアクセス) ---------- */
+window.__rvw = { bus, engine, store, cropFromPreview, get source() { return source; } };
 
 /* ---------- 起動 ---------- */
 (async () => {
