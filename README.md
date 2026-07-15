@@ -10,7 +10,7 @@
 ## 実行
 
 ```
-node server.mjs          # http://localhost:8517
+node tools/dev-server.mjs          # http://localhost:8517
 node build.mjs           # dist/rvw.html (単一HTML、221KB) を生成
 ```
 
