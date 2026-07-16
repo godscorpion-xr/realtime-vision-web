@@ -143,6 +143,18 @@ class VisionEngine {
     this._stats = { camFrames: 0, inferFrames: 0, inferMsSum: 0, windowStart: now };
   }
 
+  /* ソース停止/切替時に、生存中の確定トラックを「消失」として確定させる。
+   * これが無いと静止シーンでは object:lost が発火せず、最終同定がメモリに残らない */
+  flush() {
+    const lost = this.tracker.tracks.filter(tr => tr.confirmed);
+    this.tracker.reset();
+    for (const tr of lost) {
+      tr.durationMs = tr.lastTs - tr.firstTs;
+      this.bus.emit('object:lost', snapshot(tr));
+    }
+    this.bus.emit('tracks', []);
+  }
+
   dispose() {
     if (this._statsTimer) clearInterval(this._statsTimer);
     if (this._pending) { this._pending.bitmap.close(); this._pending = null; }

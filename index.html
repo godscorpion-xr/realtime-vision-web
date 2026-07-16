@@ -130,7 +130,8 @@
 <body>
 <header>
   <h1>RVW<span>◦</span>REALTIME VISION WEB</h1>
-  <div class="sub">疎結合リアルタイム画像認識基盤 — v0.1</div>
+  <div class="sub">疎結合リアルタイム画像認識基盤</div>
+  <a href="map.html" style="font-size:11px; color:var(--accent); text-decoration:none; letter-spacing:.08em;">🗺 記憶の地図</a>
   <div id="badge-backend">—</div>
 </header>
 
@@ -170,7 +171,13 @@
         </select>
       </div>
       <div class="row">
-        <label><input type="checkbox" id="chk-share"> タブ間共有 (BroadcastChannel)</label>
+        <span>送受信</span>
+        <select id="sel-transport">
+          <option value="none">なし</option>
+          <option value="broadcast">タブ間 (BroadcastChannel)</option>
+          <option value="ws">WebSocket</option>
+        </select>
+        <input type="text" id="inp-ws" placeholder="ws://localhost:8521" style="display:none">
       </div>
       <div class="row">
         <label><input type="checkbox" id="chk-three"> 3D演出 (Three.js)</label>

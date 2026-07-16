@@ -7,7 +7,7 @@ import { CameraSource, ImageSource } from './camera/sources.js';
 import { VisionEngine } from './infer/engine.js';
 import { OverlayRenderer } from './viz/overlay.js';
 import { VisionStore } from './memory/store.js';
-import { BroadcastTransport, NullTransport } from './net/transport.js';
+import { BroadcastTransport, NullTransport, WebSocketTransport } from './net/transport.js';
 import { ClipIdentifier, parseLabelGroups } from './identify/identifier.js';
 import { ThreeLayer } from './viz/three-layer.js';
 
@@ -101,19 +101,35 @@ async function refreshMemory() {
 $('btn-mem-clear').onclick = async () => { await store.clear(); refreshMemory(); log('メモリを消去', ''); };
 
 /* ---------- 送受信 ---------- */
-$('chk-share').onchange = async (e) => {
+function onRemoteMessage(m) {
+  if (!m || m.sessionId === sessionId) return; // 自分のechoは無視
+  const kindJa = { appear: '出現', lost: '消失', identify: '同定' }[m.kind] || m.kind;
+  log(`受信[${m.sessionId}] ${kindJa} ${jaLabel(m.label)}`, 'rx');
+  bus.emit('remote:event', m); // 他レイヤー(可視化等)からも購読できるよう還流
+}
+
+$('sel-transport').onchange = async (e) => {
+  const v = e.target.value;
+  $('inp-ws').style.display = v === 'ws' ? '' : 'none';
   transport.close();
-  if (e.target.checked) {
-    transport = new BroadcastTransport();
-    await transport.connect();
-    transport.onMessage((m) => {
-      if (m.sessionId === sessionId) return; // 自分のechoは無視
-      log(`受信[${m.sessionId}] ${m.kind === 'appear' ? '出現' : '消失'} ${jaLabel(m.label)}`, 'rx');
-    });
-    log('タブ間共有 ON (BroadcastChannel)', 'ok');
-  } else {
+  transport = new NullTransport();
+  try {
+    if (v === 'broadcast') {
+      transport = new BroadcastTransport();
+      await transport.connect();
+      log('送受信: タブ間共有 ON', 'ok');
+    } else if (v === 'ws') {
+      const url = $('inp-ws').value.trim() || $('inp-ws').placeholder;
+      transport = new WebSocketTransport(url);
+      await transport.connect();
+      log(`送受信: WebSocket接続 ${url}`, 'ok');
+    } else {
+      log('送受信: OFF', '');
+    }
+    transport.onMessage(onRemoteMessage);
+  } catch (err) {
+    log(`送受信の接続失敗: ${err.message || err}`, 'err');
     transport = new NullTransport();
-    log('タブ間共有 OFF', '');
   }
 };
 
@@ -126,11 +142,11 @@ async function startSource(s) {
   source.el.className = 'media';
   stage.insertBefore(source.el, $('overlay'));
   stage.style.aspectRatio = `${source.width} / ${source.height}`;
-  engine.tracker.reset();
   overlay.resize();
 }
 async function stopSource() {
   if (source) { source.stop(); source.el.remove(); source = null; }
+  engine.flush(); // 生存トラックを消失確定 → 最終同定がメモリに書かれる
   overlay.clear();
 }
 
