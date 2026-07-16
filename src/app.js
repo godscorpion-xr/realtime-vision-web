@@ -286,8 +286,23 @@ $('ext-hand').onchange = async (e) => {
     log('ハンドトラッキング OFF', '');
   }
 };
+/* ピンチ位置を現在のトラックにヒットテスト → 「物体を掴む」を一次イベント化。
+ * どのレイヤーからでも object:grabbed を購読して反応できる (3D演出/音/情報表示…) */
 bus.on('gesture:pinch', ({ hand, x, y }) => {
-  log(`ピンチ (${hand === 'Left' ? '左' : hand === 'Right' ? '右' : '?'}手) @ ${(x * 100) | 0},${(y * 100) | 0}`, 'ident');
+  const hit = engine.tracker.tracks.find(t =>
+    t.confirmed &&
+    x >= t.bbox[0] && x <= t.bbox[0] + t.bbox[2] &&
+    y >= t.bbox[1] && y <= t.bbox[1] + t.bbox[3]);
+  const handJa = hand === 'Left' ? '左' : hand === 'Right' ? '右' : '?';
+  if (hit) {
+    bus.emit('object:grabbed', {
+      id: hit.id, label: hit.label, clipLabel: hit.clipLabel || null,
+      bbox: [...hit.bbox], hand, x, y
+    });
+    log(`掴んだ: ${jaLabel(hit.label)}${hit.clipLabel ? '≒' + hit.clipLabel : ''} #${hit.id} (${handJa}手ピンチ)`, 'appear');
+  } else {
+    log(`ピンチ (${handJa}手) @ ${(x * 100) | 0},${(y * 100) | 0}`, 'ident');
+  }
 });
 
 $('ext-sound').onchange = async (e) => {
