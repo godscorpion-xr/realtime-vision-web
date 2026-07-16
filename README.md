@@ -1,5 +1,8 @@
 # RVW — Realtime Vision Web
 
+**Live**: https://realtime-vision-web.vercel.app / **Repo**: https://github.com/godscorpion-xr/realtime-vision-web
+(mainへのpushで自動デプロイ)
+
 モバイル/Webブラウザで動くリアルタイム画像認識の**疎結合基盤**。
 物体同定 → 環境連携 → ビジュアライズ → 一次情報メモリ → 送受信 を、
 互いに直接依存しないレイヤーとして実装し、EventBus だけで配線する。
