@@ -179,9 +179,23 @@
         </select>
         <input type="text" id="inp-ws" placeholder="ws://localhost:8521" style="display:none">
       </div>
+    </div>
+
+    <div class="card">
+      <h2>拡張レイヤー (サンプル)</h2>
       <div class="row">
-        <label><input type="checkbox" id="chk-three"> 3D演出 (Three.js)</label>
+        <label><input type="checkbox" id="ext-hand"> ✋ ハンドトラッキング (MediaPipe)</label>
       </div>
+      <div class="row">
+        <label><input type="checkbox" id="chk-three"> 🔮 3D演出 (Three.js)</label>
+      </div>
+      <div class="row">
+        <label><input type="checkbox" id="ext-sound"> 🔊 サウンド (出現/消失を音に)</label>
+      </div>
+      <div class="row">
+        <label><input type="checkbox" id="ext-echo"> 👻 残響 (消えたものの軌跡が再生)</label>
+      </div>
+      <div class="dim" id="ext-status">全て疎結合レイヤー — 個別にON/OFF可</div>
     </div>
 
     <div class="card">

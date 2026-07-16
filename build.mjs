@@ -23,6 +23,9 @@ const MODULES = [
   'src/net/transport.js',
   'src/identify/identifier.js',
   'src/viz/three-layer.js',
+  'src/ext/hand-layer.js',
+  'src/ext/sound-layer.js',
+  'src/ext/echo-layer.js',
   'src/app.js'
 ];
 

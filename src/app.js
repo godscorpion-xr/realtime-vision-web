@@ -10,6 +10,9 @@ import { VisionStore } from './memory/store.js';
 import { BroadcastTransport, NullTransport, WebSocketTransport } from './net/transport.js';
 import { ClipIdentifier, parseLabelGroups } from './identify/identifier.js';
 import { ThreeLayer } from './viz/three-layer.js';
+import { HandLayer } from './ext/hand-layer.js';
+import { SoundLayer } from './ext/sound-layer.js';
+import { EchoLayer } from './ext/echo-layer.js';
 
 const $ = (id) => document.getElementById(id);
 const sessionId = (crypto.randomUUID ? crypto.randomUUID() : String(Date.now())).slice(0, 8);
@@ -157,7 +160,9 @@ $('btn-camera').onclick = async () => {
   } catch (e) { log(`カメラ失敗: ${e.message}`, 'err'); }
 };
 $('btn-test').onclick = async () => {
-  await startSource(new ImageSource(window.__RVW_TEST_IMAGE__ || 'assets/bus.jpg', { fps: 10 }));
+  // ?img=<url> でテスト画像を差し替え可能 (手の検証は ?img=assets/hand.jpg)
+  const url = params.get('img') || window.__RVW_TEST_IMAGE__ || 'assets/bus.jpg';
+  await startSource(new ImageSource(url, { fps: 10 }));
   log('テスト画像で駆動', 'ok');
 };
 $('btn-stop').onclick = async () => { await stopSource(); log('停止', ''); };
@@ -260,6 +265,53 @@ $('chk-three').onchange = async (e) => {
   }
 };
 
+/* ---------- 拡張レイヤー (サンプル): チェックボックスで個別ON/OFF ---------- */
+let handLayer = null, soundLayer = null, echoLayer = null;
+
+$('ext-hand').onchange = async (e) => {
+  if (e.target.checked) {
+    if (!handLayer) handLayer = new HandLayer(stage, bus, () => source);
+    $('ext-status').textContent = 'MediaPipeロード中… (初回は約8MB取得)';
+    try {
+      await handLayer.enable();
+      $('ext-status').textContent = `ハンドトラッキング稼働中 (${handLayer.delegate})`;
+      log(`ハンドトラッキング ON (MediaPipe/${handLayer.delegate})`, 'ok');
+    } catch (err) {
+      $('ext-status').textContent = 'MediaPipeロード失敗';
+      log(`MediaPipe失敗: ${err.message}`, 'err');
+      e.target.checked = false;
+    }
+  } else if (handLayer) {
+    handLayer.disable();
+    log('ハンドトラッキング OFF', '');
+  }
+};
+bus.on('gesture:pinch', ({ hand, x, y }) => {
+  log(`ピンチ (${hand === 'Left' ? '左' : hand === 'Right' ? '右' : '?'}手) @ ${(x * 100) | 0},${(y * 100) | 0}`, 'ident');
+});
+
+$('ext-sound').onchange = async (e) => {
+  if (e.target.checked) {
+    if (!soundLayer) soundLayer = new SoundLayer(bus);
+    await soundLayer.enable();
+    log('サウンド ON — 出現↑ / 消失↓ / 初回同定=チャイム', 'ok');
+  } else if (soundLayer) {
+    soundLayer.disable();
+    log('サウンド OFF', '');
+  }
+};
+
+$('ext-echo').onchange = (e) => {
+  if (e.target.checked) {
+    if (!echoLayer) echoLayer = new EchoLayer(stage, bus);
+    echoLayer.enable();
+    log('残響 ON — 消えたものの軌跡が数秒間再生されます', 'ok');
+  } else if (echoLayer) {
+    echoLayer.disable();
+    log('残響 OFF', '');
+  }
+};
+
 $('rng-conf').oninput = (e) => {
   const v = +e.target.value / 100;
   $('val-conf').textContent = v.toFixed(2);
@@ -274,7 +326,13 @@ $('sel-rate').onchange = (e) => {
 window.addEventListener('resize', () => overlay.resize());
 
 /* ---------- デバッグ用ハンドル (console/検証から内部状態にアクセス) ---------- */
-window.__rvw = { bus, engine, store, cropFromPreview, get source() { return source; } };
+window.__rvw = {
+  bus, engine, store, cropFromPreview,
+  get source() { return source; },
+  get handLayer() { return handLayer; },
+  get soundLayer() { return soundLayer; },
+  get echoLayer() { return echoLayer; }
+};
 
 /* ---------- 起動 ---------- */
 (async () => {

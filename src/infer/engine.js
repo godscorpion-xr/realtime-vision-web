@@ -170,7 +170,8 @@ function snapshot(tr) {
     id: tr.id, cls: tr.cls, label: tr.label,
     bbox: [...tr.bbox], score: tr.score,
     firstTs: tr.firstTs, lastTs: tr.lastTs,
-    durationMs: tr.durationMs ?? (tr.lastTs - tr.firstTs)
+    durationMs: tr.durationMs ?? (tr.lastTs - tr.firstTs),
+    trail: tr.trail.map(p => ({ cx: p.cx, cy: p.cy })) // 残響等の拡張レイヤー用
   };
 }
 
