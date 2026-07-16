@@ -121,6 +121,20 @@ node tools/relay-server.mjs        # ws://<ホスト>:8521 (依存ゼロ・RFC64
 (出現/消失) が全端末へブロードキャストされる。http://<ホスト>:8521 で接続数を確認可。
 インスタレーション時はトンネル (Cloudflare Tunnel等) でwss化して公開する。
 
+## 拡張レイヤー (サンプル集)
+
+UIの「拡張レイヤー」カードから個別にON/OFF。全て既存コード無改変のEventBus購読レイヤーで、
+新しい拡張はこの3つ (+3D演出) のどれかを雛形にコピーして作れる。
+
+| 拡張 | 内容 | 実装 |
+|---|---|---|
+| ✋ ハンドトラッキング | MediaPipe Hands。21点骨格を左右色分け描画。親指-人差し指のピンチで `gesture:pinch` 発行 (掴む操作の基本)。GPU→CPU自動フォールバック | [hand-layer.js](src/ext/hand-layer.js) |
+| 🔮 3D演出 | Three.js。パルスリング+軌跡+星座線 | [three-layer.js](src/viz/three-layer.js) |
+| 🔊 サウンド | WebAudio生成音。出現=上昇音/消失=下降音/初回同定=チャイム。同じ種類は同じ音高 (ペンタトニック)、位置でパン | [sound-layer.js](src/ext/sound-layer.js) |
+| 👻 残響 | 消えたものの軌跡を彗星型ゴーストが数秒なぞって消える (記憶と表現の接続例) | [echo-layer.js](src/ext/echo-layer.js) |
+
+手の検証は `?img=assets/hand.jpg` でテスト画像を差し替えて行える。
+
 ## 検証済み v0.2 (2026-07-14 追加分)
 
 - YOLOE-11s カスタム語彙: bus.jpg → ヒト4+バス1 正検出、**43ms/frame (WebGPU)**
