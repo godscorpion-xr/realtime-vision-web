@@ -309,7 +309,7 @@ $('ext-sound').onchange = async (e) => {
   if (e.target.checked) {
     if (!soundLayer) soundLayer = new SoundLayer(bus);
     await soundLayer.enable();
-    log('サウンド ON — 出現↑ / 消失↓ / 初回同定=チャイム', 'ok');
+    log('サウンドスケープ ON — 居るものが鳴り続け、位置がパン、大きさが音量', 'ok');
   } else if (soundLayer) {
     soundLayer.disable();
     log('サウンド OFF', '');
@@ -318,12 +318,12 @@ $('ext-sound').onchange = async (e) => {
 
 $('ext-echo').onchange = (e) => {
   if (e.target.checked) {
-    if (!echoLayer) echoLayer = new EchoLayer(stage, bus);
+    if (!echoLayer) echoLayer = new EchoLayer(stage, bus, { cropProvider: cropFromPreview });
     echoLayer.enable();
-    log('残響 ON — 消えたものの軌跡が数秒間再生されます', 'ok');
+    log('残像 ON — 消えたものの姿がその場に焼き付いて消えます', 'ok');
   } else if (echoLayer) {
     echoLayer.disable();
-    log('残響 OFF', '');
+    log('残像 OFF', '');
   }
 };
 

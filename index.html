@@ -5,270 +5,279 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>RVW — リアルタイム画像認識基盤</title>
 <style>
-  /* ============ Design Tokens (glass / aurora 系譜) ============ */
+  /* ============================================================
+     Design System — STYLYダッシュボード系譜のベントーグリッド
+     ライトグレー地 / チャコール・白・ソフトグラデーションのタイル /
+     極小アッパーケースラベル / 大きめ角丸 / 余白と静けさ
+     ============================================================ */
   :root {
-    --bg: #06070a;
-    --glass: rgba(17, 21, 29, .55);
-    --glass-2: rgba(24, 29, 40, .5);
-    --line: rgba(255, 255, 255, .08);
-    --line-top: rgba(255, 255, 255, .16);
-    --text: #eef2f7;
-    --dim: #8f99a8;
-    --dim2: #5f6975;
-    --teal: #3ee6c4;
-    --violet: #8f7bff;
-    --amber: #ffc861;
-    --rose: #ff6d9d;
-    --blue: #5aa9ff;
-    --accent: var(--teal);
-    --appear: #6fe8a3;
-    --lost: #ffa26b;
-    --enrich: #b8a3ff;
-    --err: #ff7a7a;
-    --rx: #6db4ff;
-    --r-lg: 24px;
-    --r-md: 16px;
-    --shadow-card: 0 18px 44px rgba(0,0,0,.42), inset 0 1px 0 rgba(255,255,255,.07);
+    --paper: #d3d4d7;          /* ページ地 (ライトグレー) */
+    --ink: #232528;            /* チャコールタイル */
+    --ink-soft: #2d2f33;
+    --tile: #f5f5f6;           /* ライトタイル */
+    --tile-2: #ebebed;
+    --text: #26282b;           /* ライトタイル上の文字 */
+    --text-inv: #f2f3f4;       /* チャコール上の文字 */
+    --muted: #8b8e94;
+    --muted-inv: #9fa2a7;
+    --hair: rgba(0,0,0,.07);
+    --hair-inv: rgba(255,255,255,.09);
+    --r: 26px;
+    --r-s: 18px;
+    --gap: 10px;
+    /* イベント色 (チャコール上で使う抑えたトーン) */
+    --appear: #9fe3b4; --lost: #f0bc93; --enrich: #c7b7f2;
+    --err: #f09a9a; --ok: #9fd9cf; --rx: #a3c6f0; --ident: #ecd49a;
   }
   * { margin: 0; padding: 0; box-sizing: border-box; }
   html, body { height: 100%; }
   body {
-    background: var(--bg); color: var(--text);
-    font-family: "Inter", "Hiragino Sans", "Noto Sans JP", system-ui, sans-serif;
+    background: var(--paper); color: var(--text);
+    font-family: "Avenir Next", "Futura", "Inter", "Hiragino Sans", "Noto Sans JP", system-ui, sans-serif;
     display: flex; flex-direction: column;
-    padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+    padding: calc(env(safe-area-inset-top) + 14px) calc(env(safe-area-inset-right) + 14px)
+             calc(env(safe-area-inset-bottom) + 14px) calc(env(safe-area-inset-left) + 14px);
+    gap: var(--gap);
     overflow: hidden;
   }
-  /* オーロラ背景: 近黒ベース + 3色ブロブ + 強blur (研究トークン: blur80px/saturate1.4/3-4色まで) */
-  body::before {
-    content: ""; position: fixed; inset: -25%; z-index: -1; pointer-events: none;
-    background:
-      radial-gradient(38% 46% at 18% 22%, rgba(62, 230, 196, .17), transparent 62%),
-      radial-gradient(42% 52% at 82% 12%, rgba(143, 123, 255, .15), transparent 64%),
-      radial-gradient(46% 56% at 62% 88%, rgba(255, 109, 157, .10), transparent 66%);
-    filter: blur(80px) saturate(1.4);
-    animation: aurora 46s ease-in-out infinite alternate;
-  }
-  @keyframes aurora {
-    from { transform: translate3d(-2%, -1%, 0) scale(1); }
-    to   { transform: translate3d(2%, 2%, 0) scale(1.08); }
-  }
 
-  /* ============ ヘッダー ============ */
-  header { display: flex; align-items: center; gap: 14px; padding: 16px 20px 12px; }
-  header h1 { font-size: 14px; font-weight: 800; letter-spacing: .18em; }
-  header h1 span { color: var(--teal); }
-  header .sub { font-size: 10.5px; color: var(--dim2); letter-spacing: .08em; }
-  header a.maplink {
-    font-size: 11px; color: var(--text); text-decoration: none; letter-spacing: .06em;
-    background: var(--glass); border: 1px solid var(--line); border-top-color: var(--line-top);
-    padding: 6px 14px; border-radius: 999px; backdrop-filter: blur(12px);
-    transition: border-color .2s;
+  /* ---- 共通タイル ---- */
+  .tile {
+    border-radius: var(--r); padding: 18px 20px;
+    background: var(--tile);
+    box-shadow: 0 1px 2px rgba(0,0,0,.06), 0 12px 32px rgba(0,0,0,.07);
+    flex-shrink: 0;
   }
-  header a.maplink:hover { border-color: var(--teal); }
+  .tile.ink { background: var(--ink); color: var(--text-inv); }
+  /* ソフトグラデーション面 (ぼかしたピーチ/ライム — 参照画像の質感) */
+  .tile.peach {
+    background:
+      radial-gradient(90% 120% at 18% 8%, rgba(255,255,255,.75), transparent 55%),
+      radial-gradient(110% 130% at 82% 92%, #edb9c8 0%, transparent 62%),
+      radial-gradient(120% 120% at 55% 45%, #f4c7b3 0%, #f4ddd2 70%);
+  }
+  .tile.lime {
+    background:
+      radial-gradient(100% 130% at 20% 10%, rgba(255,255,255,.8), transparent 58%),
+      radial-gradient(120% 140% at 78% 90%, #dcECa8 0%, transparent 65%),
+      linear-gradient(155deg, #f2f6dd, #e8f0c2);
+  }
+  .microlabel {
+    font-size: 9px; letter-spacing: .24em; text-transform: uppercase;
+    color: var(--muted); font-weight: 600; margin-bottom: 12px;
+  }
+  .ink .microlabel { color: var(--muted-inv); }
+
+  /* ---- ヘッダーバー (チャコールのピル) ---- */
+  header {
+    display: flex; align-items: center; gap: 16px;
+    background: var(--ink); color: var(--text-inv);
+    border-radius: 999px; padding: 10px 12px 10px 22px;
+    box-shadow: 0 1px 2px rgba(0,0,0,.08), 0 14px 34px rgba(0,0,0,.10);
+  }
+  header h1 { font-size: 13px; font-weight: 600; letter-spacing: .3em; }
+  header .sub { font-size: 10px; color: var(--muted-inv); letter-spacing: .1em; }
+  header .spacer { flex: 1; }
+  header a.maplink {
+    color: var(--ink); background: var(--tile); text-decoration: none;
+    font-size: 10px; letter-spacing: .18em; text-transform: uppercase; font-weight: 700;
+    padding: 9px 18px; border-radius: 999px;
+  }
   #badge-backend {
-    margin-left: auto; font-size: 10.5px; font-weight: 700; letter-spacing: .14em;
-    padding: 6px 14px; border-radius: 999px; color: var(--dim);
-    background: var(--glass); border: 1px solid var(--line); border-top-color: var(--line-top);
-    backdrop-filter: blur(12px);
+    font-size: 10px; font-weight: 700; letter-spacing: .18em;
+    padding: 9px 16px; border-radius: 999px;
+    background: var(--ink-soft); color: var(--muted-inv);
     display: flex; align-items: center; gap: 7px;
   }
   #badge-backend::before {
-    content: ""; width: 6px; height: 6px; border-radius: 50%;
-    background: var(--dim2); transition: background .3s, box-shadow .3s;
+    content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--muted-inv);
   }
-  #badge-backend[data-state="webgpu"] { color: var(--text); }
-  #badge-backend[data-state="webgpu"]::before { background: var(--teal); box-shadow: 0 0 10px var(--teal); }
-  #badge-backend[data-state="wasm"] { color: var(--text); }
-  #badge-backend[data-state="wasm"]::before { background: var(--amber); box-shadow: 0 0 10px var(--amber); }
+  #badge-backend[data-state] { color: var(--text-inv); }
+  #badge-backend[data-state="webgpu"]::before { background: #9fd9cf; }
+  #badge-backend[data-state="wasm"]::before { background: #ecd49a; }
 
-  /* ============ レイアウト ============ */
+  /* ---- レイアウト ---- */
   main {
-    flex: 1; display: grid; gap: 16px;
-    grid-template-columns: minmax(0, 1.65fr) minmax(300px, 1fr);
-    padding: 0 20px 20px; min-height: 0;
+    flex: 1; display: grid; gap: var(--gap);
+    grid-template-columns: minmax(0, 1.62fr) minmax(310px, 1fr);
+    min-height: 0;
   }
-  @media (max-width: 860px) { main { grid-template-columns: 1fr; overflow-y: auto; } body { overflow: auto; } }
+  @media (max-width: 880px) { main { grid-template-columns: 1fr; overflow-y: auto; } body { overflow: auto; } }
+  #left, aside { display: flex; flex-direction: column; gap: var(--gap); min-height: 0; min-width: 0; }
+  aside { overflow-y: auto; padding-right: 2px; }
+  aside::-webkit-scrollbar { width: 4px; }
+  aside::-webkit-scrollbar-thumb { background: rgba(0,0,0,.15); border-radius: 4px; }
 
-  /* ============ ステージ ============ */
-  #stage-wrap { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+  /* ---- ステージ (チャコールタイル内の映像) ---- */
+  #stage-tile { padding: 10px; background: var(--ink); border-radius: var(--r); box-shadow: 0 1px 2px rgba(0,0,0,.08), 0 14px 34px rgba(0,0,0,.10); }
   #stage {
     position: relative; width: 100%; aspect-ratio: 16/9;
-    background: radial-gradient(ellipse at 50% 42%, #0d1218, #060709);
-    border: 1px solid var(--line); border-top-color: var(--line-top);
-    border-radius: var(--r-lg); overflow: hidden;
-    box-shadow: var(--shadow-card);
-  }
-  /* 映像上の可読性: 下部を僅かに落とすビネット */
-  #stage::after {
-    content: ""; position: absolute; inset: 0; pointer-events: none; z-index: 3;
-    background: linear-gradient(to top, rgba(0,0,0,.28), transparent 22%),
-                radial-gradient(120% 90% at 50% 45%, transparent 62%, rgba(0,0,0,.22));
+    background: #17181a; border-radius: calc(var(--r) - 8px); overflow: hidden;
   }
   #stage .media { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
   #overlay { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 2; }
   #stage .placeholder {
-    position: absolute; inset: 0; display: flex; flex-direction: column; gap: 10px;
+    position: absolute; inset: 0; display: flex; flex-direction: column; gap: 12px;
     align-items: center; justify-content: center;
-    color: var(--dim2); font-size: 12px; letter-spacing: .14em; z-index: 1;
+    color: #6b6e73; font-size: 10px; letter-spacing: .26em; text-transform: uppercase; z-index: 1;
   }
   #stage .placeholder::before {
-    content: ""; width: 46px; height: 46px; border-radius: 50%;
-    border: 1px solid var(--line-top);
-    box-shadow: 0 0 30px rgba(62,230,196,.15), inset 0 0 18px rgba(62,230,196,.07);
+    content: ""; width: 44px; height: 44px; border-radius: 50%;
+    border: 1.5px solid #3a3c40;
   }
 
-  .controls { display: flex; flex-wrap: wrap; gap: 10px; align-items: stretch; }
+  /* ---- コントロール行: 円形アイコンボタン + 統計タイル ---- */
+  .controls { display: flex; gap: var(--gap); align-items: stretch; }
+  .btn-cluster {
+    display: flex; align-items: center; gap: 8px;
+    background: var(--tile); border-radius: var(--r); padding: 12px 16px;
+    box-shadow: 0 1px 2px rgba(0,0,0,.06), 0 12px 32px rgba(0,0,0,.07);
+  }
   button {
-    background: var(--glass); color: var(--text);
-    border: 1px solid var(--line); border-top-color: var(--line-top);
-    padding: 11px 20px; border-radius: 999px; font-size: 13px; cursor: pointer;
-    backdrop-filter: blur(12px);
-    transition: border-color .18s, transform .06s, box-shadow .25s;
+    border: none; cursor: pointer; font-family: inherit;
+    transition: transform .08s, opacity .15s;
   }
-  button:hover { border-color: rgba(62,230,196,.55); box-shadow: 0 0 22px rgba(62,230,196,.12); }
-  button:active { transform: scale(.965); }
-  button.primary {
-    background: linear-gradient(135deg, rgba(62,230,196,.92), rgba(90,169,255,.88));
-    color: #04211c; border-color: transparent; font-weight: 800; letter-spacing: .02em;
-    box-shadow: 0 8px 26px rgba(62,230,196,.28);
+  button:active { transform: scale(.94); }
+  .roundbtn {
+    width: 46px; height: 46px; border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 17px; background: var(--tile-2); color: var(--text);
   }
+  .roundbtn.primary { background: var(--ink); color: var(--text-inv); }
+  .roundbtn:hover { opacity: .82; }
+  .btnlabel { font-size: 8.5px; letter-spacing: .16em; color: var(--muted); text-transform: uppercase; text-align: center; margin-top: 5px; font-weight: 600; }
+  .btnwrap { display: flex; flex-direction: column; align-items: center; }
 
-  /* 数値タイル (参照: ダークウィジェット系 — 大数字+マイクロラベル) */
-  .stats { display: flex; gap: 10px; margin-left: auto; }
+  .stats { display: flex; gap: var(--gap); margin-left: auto; }
   .stat {
-    min-width: 86px; padding: 8px 14px 7px; border-radius: var(--r-md);
-    background: var(--glass); border: 1px solid var(--line); border-top-color: var(--line-top);
-    backdrop-filter: blur(12px);
-    display: flex; flex-direction: column; gap: 1px;
+    min-width: 104px; border-radius: var(--r); padding: 13px 18px 12px;
+    display: flex; flex-direction: column; justify-content: center; gap: 0;
+    box-shadow: 0 1px 2px rgba(0,0,0,.06), 0 12px 32px rgba(0,0,0,.07);
   }
-  .stat .k { font-size: 9px; letter-spacing: .18em; color: var(--dim2); text-transform: uppercase; }
-  .stat b {
-    font-size: 21px; font-weight: 750; line-height: 1.15;
-    font-variant-numeric: tabular-nums; letter-spacing: -.01em;
-  }
-  .stat .u { font-size: 9.5px; color: var(--dim); margin-top: -2px; }
-  .stat[data-tone="teal"] b { color: var(--teal); }
-  .stat[data-tone="violet"] b { color: var(--violet); }
-  .stat[data-tone="amber"] b { color: var(--amber); }
+  .stat .k { font-size: 8.5px; letter-spacing: .22em; text-transform: uppercase; font-weight: 600; opacity: .55; }
+  .stat b { font-size: 26px; font-weight: 400; line-height: 1.25; font-variant-numeric: tabular-nums; letter-spacing: -.01em; }
+  .stat .u { font-size: 9px; opacity: .5; margin-top: -3px; }
+  .stat.s-ink { background: var(--ink); color: var(--text-inv); }
+  .stat.s-peach { background: radial-gradient(120% 140% at 80% 90%, #edb9c8 0%, transparent 60%), radial-gradient(120% 120% at 50% 40%, #f4c7b3, #f5ddd2 75%); color: #4c3a35; }
+  .stat.s-lime { background: linear-gradient(155deg, #f2f6dd, #e6efbf); color: #494f35; }
 
-  /* ============ サイドパネル ============ */
-  aside { display: flex; flex-direction: column; gap: 14px; min-height: 0; overflow-y: auto; padding-right: 2px; }
-  aside::-webkit-scrollbar { width: 4px; }
-  aside::-webkit-scrollbar-thumb { background: var(--line-top); border-radius: 4px; }
-  .card {
-    background: var(--glass); border: 1px solid var(--line); border-top-color: var(--line-top);
-    border-radius: var(--r-lg); padding: 15px 17px;
-    backdrop-filter: blur(14px) saturate(1.35);
-    box-shadow: var(--shadow-card);
-    flex-shrink: 0;
-  }
-  .card h2 {
-    font-size: 10px; color: var(--dim); letter-spacing: .2em; font-weight: 700;
-    text-transform: uppercase;
-    margin-bottom: 12px; display: flex; align-items: center; gap: 8px;
-  }
-  .card h2::before { content: ""; width: 4px; height: 4px; border-radius: 50%; background: var(--teal); box-shadow: 0 0 8px var(--teal); }
-  .card h2 .spacer { flex: 1; }
-  .row { display: flex; align-items: center; gap: 10px; font-size: 12.5px; margin-bottom: 10px; }
+  /* ---- フォーム要素 (ライトタイル上) ---- */
+  .row { display: flex; align-items: center; gap: 10px; font-size: 12.5px; margin-bottom: 11px; }
   .row:last-child { margin-bottom: 0; }
-  .row label { display: flex; align-items: center; gap: 9px; cursor: pointer; color: var(--text); }
-
-  input[type="range"] { flex: 1; accent-color: var(--teal); }
+  .row label { display: flex; align-items: center; gap: 10px; cursor: pointer; }
+  .rowlabel { font-size: 11px; color: var(--muted); min-width: 58px; }
+  input[type="range"] { flex: 1; accent-color: var(--ink); }
   input[type="checkbox"] {
-    appearance: none; width: 30px; height: 17px; border-radius: 999px;
-    background: rgba(255,255,255,.1); border: 1px solid var(--line-top);
-    position: relative; cursor: pointer; transition: background .2s;
+    appearance: none; width: 34px; height: 20px; border-radius: 999px;
+    background: #d9dadd; position: relative; cursor: pointer; transition: background .2s;
   }
   input[type="checkbox"]::after {
-    content: ""; position: absolute; top: 1.5px; left: 2px; width: 12px; height: 12px;
-    border-radius: 50%; background: var(--dim); transition: transform .22s cubic-bezier(.3,1.4,.5,1), background .2s;
+    content: ""; position: absolute; top: 2.5px; left: 3px; width: 15px; height: 15px;
+    border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.25);
+    transition: transform .22s cubic-bezier(.3,1.4,.5,1);
   }
-  input[type="checkbox"]:checked { background: rgba(62,230,196,.3); border-color: rgba(62,230,196,.6); }
-  input[type="checkbox"]:checked::after { transform: translateX(13px); background: var(--teal); box-shadow: 0 0 8px var(--teal); }
-
+  input[type="checkbox"]:checked { background: var(--ink); }
+  input[type="checkbox"]:checked::after { transform: translateX(13px); }
   select {
-    background: var(--glass-2); color: var(--text); border: 1px solid var(--line);
-    border-radius: 10px; padding: 7px 10px; font-size: 12px;
+    background: var(--tile-2); color: var(--text); border: none;
+    border-radius: 10px; padding: 8px 10px; font-size: 12px; font-family: inherit;
   }
   input[type="text"], textarea {
-    flex: 1; min-width: 0;
-    background: rgba(0,0,0,.28); color: var(--text); border: 1px solid var(--line);
-    border-radius: 12px; padding: 9px 12px; font-size: 11.5px; line-height: 1.65;
+    flex: 1; min-width: 0; background: var(--tile-2); color: var(--text);
+    border: none; border-radius: 12px; padding: 10px 13px; font-size: 11.5px; line-height: 1.65;
+    font-family: inherit;
   }
   textarea { resize: vertical; font-family: ui-monospace, "Cascadia Mono", monospace; }
-  input[type="text"]:focus, textarea:focus { outline: none; border-color: rgba(62,230,196,.6); }
-
+  input:focus, textarea:focus, select:focus { outline: 2px solid rgba(35,37,40,.35); }
+  .pillbtn {
+    background: var(--ink); color: var(--text-inv); border-radius: 999px;
+    padding: 9px 22px; font-size: 11px; letter-spacing: .12em; font-weight: 600;
+  }
+  .dim { color: var(--muted); font-size: 11px; }
+  .mini { background: none; color: var(--muted); font-size: 10.5px; padding: 2px 6px; }
+  .mini:hover { color: #c0574f; }
   .chip {
     display: inline-flex; align-items: baseline; gap: 6px;
-    background: var(--glass-2); border: 1px solid var(--line); border-top-color: var(--line-top);
-    border-radius: 999px; padding: 5px 12px; font-size: 11px; margin: 0 6px 6px 0;
+    background: rgba(255,255,255,.75); border-radius: 999px;
+    padding: 6px 13px; font-size: 11px; margin: 0 6px 6px 0;
+    box-shadow: 0 1px 2px rgba(0,0,0,.05);
   }
-  .chip b { color: var(--teal); font-variant-numeric: tabular-nums; }
-  .dim { color: var(--dim); font-size: 11px; }
-  .mini { background: none; border: none; color: var(--dim2); font-size: 11px; padding: 2px 6px; cursor: pointer; backdrop-filter: none; }
-  .mini:hover { color: var(--err); box-shadow: none; }
+  .chip b { font-variant-numeric: tabular-nums; }
 
-  /* ============ イベントストリーム ============ */
+  /* ---- イベントストリーム (チャコールタイル) ---- */
   #log {
-    flex: 1; overflow-y: auto; min-height: 130px; max-height: 300px;
-    font-family: ui-monospace, "Cascadia Mono", monospace; font-size: 10.5px; line-height: 2.05;
+    flex: 1; overflow-y: auto; min-height: 120px; max-height: 280px;
+    font-family: ui-monospace, "Cascadia Mono", monospace; font-size: 10.5px; line-height: 2.1;
   }
   #log::-webkit-scrollbar { width: 4px; }
-  #log::-webkit-scrollbar-thumb { background: var(--line-top); border-radius: 4px; }
+  #log::-webkit-scrollbar-thumb { background: var(--hair-inv); border-radius: 4px; }
   .log-line {
-    color: var(--dim2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-    padding-left: 13px; position: relative;
+    color: #7d8085; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    padding-left: 14px; position: relative;
   }
   .log-line::before {
     content: ""; position: absolute; left: 0; top: 50%; transform: translateY(-50%);
-    width: 5px; height: 5px; border-radius: 50%; background: var(--dim2); opacity: .55;
+    width: 5px; height: 5px; border-radius: 50%; background: #55585d;
   }
-  .log-line.appear { color: var(--appear); } .log-line.appear::before { background: var(--appear); box-shadow: 0 0 6px var(--appear); opacity: 1; }
-  .log-line.lost { color: var(--lost); } .log-line.lost::before { background: var(--lost); opacity: 1; }
-  .log-line.enrich { color: var(--enrich); } .log-line.enrich::before { background: var(--enrich); opacity: 1; }
-  .log-line.err { color: var(--err); } .log-line.err::before { background: var(--err); opacity: 1; }
-  .log-line.ok { color: var(--teal); } .log-line.ok::before { background: var(--teal); opacity: 1; }
-  .log-line.rx { color: var(--rx); } .log-line.rx::before { background: var(--rx); opacity: 1; }
-  .log-line.ident { color: var(--amber); } .log-line.ident::before { background: var(--amber); opacity: 1; }
+  .log-line.appear { color: var(--appear); } .log-line.appear::before { background: var(--appear); }
+  .log-line.lost { color: var(--lost); } .log-line.lost::before { background: var(--lost); }
+  .log-line.enrich { color: var(--enrich); } .log-line.enrich::before { background: var(--enrich); }
+  .log-line.err { color: var(--err); } .log-line.err::before { background: var(--err); }
+  .log-line.ok { color: var(--ok); } .log-line.ok::before { background: var(--ok); }
+  .log-line.rx { color: var(--rx); } .log-line.rx::before { background: var(--rx); }
+  .log-line.ident { color: var(--ident); } .log-line.ident::before { background: var(--ident); }
 </style>
 </head>
 <body>
 <header>
-  <h1>RVW<span>◦</span>REALTIME VISION</h1>
-  <div class="sub">疎結合リアルタイム画像認識基盤</div>
-  <a href="map.html" class="maplink">🗺 記憶の地図</a>
+  <h1>RVW</h1>
+  <div class="sub">REALTIME VISION — 疎結合画像認識基盤</div>
+  <div class="spacer"></div>
   <div id="badge-backend">—</div>
+  <a href="map.html" class="maplink">Memory Map</a>
 </header>
 
 <main>
-  <div id="stage-wrap">
-    <div id="stage">
-      <div class="placeholder">カメラ または テスト画像 を開始</div>
-      <canvas id="overlay"></canvas>
+  <div id="left">
+    <div id="stage-tile">
+      <div id="stage">
+        <div class="placeholder">Start camera or test image</div>
+        <canvas id="overlay"></canvas>
+      </div>
     </div>
     <div class="controls">
-      <button id="btn-camera" class="primary">📷 カメラ開始</button>
-      <button id="btn-test">🖼 テスト画像</button>
-      <button id="btn-stop">⏹ 停止</button>
+      <div class="btn-cluster">
+        <div class="btnwrap">
+          <button id="btn-camera" class="roundbtn primary" title="カメラ開始">📷</button>
+          <div class="btnlabel">Camera</div>
+        </div>
+        <div class="btnwrap">
+          <button id="btn-test" class="roundbtn" title="テスト画像">🖼</button>
+          <div class="btnlabel">Test</div>
+        </div>
+        <div class="btnwrap">
+          <button id="btn-stop" class="roundbtn" title="停止">⏹</button>
+          <div class="btnlabel">Stop</div>
+        </div>
+      </div>
       <div class="stats">
-        <div class="stat" data-tone="teal"><span class="k">Capture</span><b id="stat-cam">0</b><span class="u">fps</span></div>
-        <div class="stat" data-tone="violet"><span class="k">Infer</span><b id="stat-infer">0</b><span class="u">fps</span></div>
-        <div class="stat" data-tone="amber"><span class="k">Latency</span><b id="stat-ms">0</b><span class="u">ms</span></div>
+        <div class="stat s-ink"><span class="k">Capture</span><b id="stat-cam">0</b><span class="u">fps</span></div>
+        <div class="stat s-peach"><span class="k">Infer</span><b id="stat-infer">0</b><span class="u">fps</span></div>
+        <div class="stat s-lime"><span class="k">Latency</span><b id="stat-ms">0</b><span class="u">ms</span></div>
       </div>
     </div>
   </div>
 
   <aside>
-    <div class="card">
-      <h2>推論パラメータ</h2>
+    <div class="tile">
+      <div class="microlabel">Inference</div>
       <div class="row">
-        <span class="dim">確信度</span>
+        <span class="rowlabel">確信度</span>
         <input type="range" id="rng-conf" min="10" max="90" value="35">
-        <b id="val-conf" style="font-variant-numeric:tabular-nums">0.35</b>
+        <b id="val-conf" style="font-variant-numeric:tabular-nums; font-weight:500">0.35</b>
       </div>
       <div class="row">
-        <span class="dim">推論レート</span>
+        <span class="rowlabel">推論レート</span>
         <select id="sel-rate">
           <option value="0">最大</option>
           <option value="15">15fps上限</option>
@@ -277,56 +286,49 @@
         </select>
       </div>
       <div class="row">
-        <span class="dim">送受信</span>
+        <span class="rowlabel">送受信</span>
         <select id="sel-transport">
           <option value="none">なし</option>
-          <option value="broadcast">タブ間 (BroadcastChannel)</option>
+          <option value="broadcast">タブ間</option>
           <option value="ws">WebSocket</option>
         </select>
         <input type="text" id="inp-ws" placeholder="ws://localhost:8521" style="display:none">
       </div>
     </div>
 
-    <div class="card">
-      <h2>拡張レイヤー</h2>
-      <div class="row">
-        <label><input type="checkbox" id="ext-hand"> ✋ ハンドトラッキング</label>
-      </div>
-      <div class="row">
-        <label><input type="checkbox" id="chk-three"> 🔮 3Dシジル (Three.js)</label>
-      </div>
-      <div class="row">
-        <label><input type="checkbox" id="ext-sound"> 🔊 サウンド</label>
-      </div>
-      <div class="row">
-        <label><input type="checkbox" id="ext-echo"> 👻 残響</label>
-      </div>
-      <div class="dim" id="ext-status">全て疎結合レイヤー — 個別にON/OFF可</div>
+    <div class="tile lime">
+      <div class="microlabel" style="color:#7a8158">Layers</div>
+      <div class="row"><label><input type="checkbox" id="ext-hand"> ✋ ハンドトラッキング</label></div>
+      <div class="row"><label><input type="checkbox" id="chk-three"> 🔮 3Dシジル</label></div>
+      <div class="row"><label><input type="checkbox" id="ext-sound"> 🔊 サウンドスケープ</label></div>
+      <div class="row"><label><input type="checkbox" id="ext-echo"> 👻 残像</label></div>
+      <div class="dim" id="ext-status" style="color:#8a9067">全て疎結合レイヤー — 個別にON/OFF可</div>
     </div>
 
-    <div class="card">
-      <h2>ゼロショット同定 — 1行=1軸</h2>
+    <div class="tile">
+      <div class="microlabel">Zero-shot ID — 1行=1軸</div>
       <div class="row">
         <textarea id="inp-labels" rows="4" placeholder="人物@person: businessman, tourist, worker, child
 上着@person: fur coat, black jacket, hoodie, suit
 色: black, white, beige, red, blue"></textarea>
       </div>
       <div class="row">
-        <button id="btn-labels">適用</button>
+        <button id="btn-labels" class="pillbtn">適用</button>
         <span class="dim" id="clip-status">未起動 (軸ごとに語彙を入れて適用)</span>
       </div>
     </div>
 
-    <div class="card">
-      <h2>一次情報メモリ <span class="spacer"></span>
-        <span class="dim">計 <b id="mem-total">0</b> 件</span>
-        <button class="mini" id="btn-mem-clear">消去</button>
-      </h2>
-      <div id="mem-counts"><span class="dim">まだ記録なし</span></div>
+    <div class="tile peach">
+      <div class="microlabel" style="color:#a07a6d; display:flex; align-items:center;">
+        Memory <span style="flex:1"></span>
+        <span style="letter-spacing:0; text-transform:none; font-weight:500">計 <b id="mem-total">0</b> 件</span>
+        <button class="mini" id="btn-mem-clear" style="margin-left:8px">消去</button>
+      </div>
+      <div id="mem-counts"><span class="dim" style="color:#a07a6d">まだ記録なし</span></div>
     </div>
 
-    <div class="card" style="flex:1; display:flex; flex-direction:column; min-height:0;">
-      <h2>イベントストリーム</h2>
+    <div class="tile ink" style="flex:1; display:flex; flex-direction:column; min-height:0;">
+      <div class="microlabel">Event Stream</div>
       <div id="log"></div>
     </div>
   </aside>

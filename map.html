@@ -3,63 +3,145 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>RVW — 記憶の地図</title>
+<title>RVW — Memory Map</title>
 <style>
+  /* デザインシステム: index.html と同一トークン (STYLY系譜ベントーグリッド) */
   :root {
-    --bg: #0b0d10; --panel: #14181d; --line: #262d36;
-    --text: #dde4ec; --dim: #7d8894; --accent: #4fd1c5;
+    --paper: #d3d4d7; --ink: #232528; --ink-soft: #2d2f33;
+    --tile: #f5f5f6; --tile-2: #ebebed;
+    --text: #26282b; --text-inv: #f2f3f4;
+    --muted: #8b8e94; --muted-inv: #9fa2a7;
+    --r: 26px; --gap: 10px;
   }
   * { margin: 0; padding: 0; box-sizing: border-box; }
   html, body { height: 100%; }
   body {
-    background: var(--bg); color: var(--text);
-    font-family: "Hiragino Sans", "Noto Sans JP", system-ui, sans-serif;
-    display: flex; flex-direction: column;
+    background: var(--paper); color: var(--text);
+    font-family: "Avenir Next", "Futura", "Inter", "Hiragino Sans", "Noto Sans JP", system-ui, sans-serif;
+    display: flex; flex-direction: column; gap: var(--gap);
+    padding: 14px; overflow: hidden;
   }
-  header { display: flex; align-items: baseline; gap: 12px; padding: 14px 18px 10px; }
-  header h1 { font-size: 15px; font-weight: 700; letter-spacing: .12em; }
-  header h1 span { color: var(--accent); }
-  header .sub { font-size: 11px; color: var(--dim); }
-  header a { margin-left: auto; font-size: 11px; color: var(--accent); text-decoration: none; }
-  #wrap { flex: 1; position: relative; margin: 0 18px 18px; min-height: 0; }
-  #map {
-    width: 100%; height: 100%; display: block;
-    background: radial-gradient(ellipse at 50% 45%, #10151b, #07080b);
-    border: 1px solid var(--line); border-radius: 14px;
+  header {
+    display: flex; align-items: center; gap: 16px;
+    background: var(--ink); color: var(--text-inv);
+    border-radius: 999px; padding: 10px 12px 10px 22px;
+    box-shadow: 0 1px 2px rgba(0,0,0,.08), 0 14px 34px rgba(0,0,0,.10);
   }
+  header h1 { font-size: 13px; font-weight: 600; letter-spacing: .3em; }
+  header .sub { font-size: 10px; color: var(--muted-inv); letter-spacing: .1em; }
+  header .spacer { flex: 1; }
+  header a {
+    color: var(--ink); background: var(--tile); text-decoration: none;
+    font-size: 10px; letter-spacing: .18em; text-transform: uppercase; font-weight: 700;
+    padding: 9px 18px; border-radius: 999px;
+  }
+  main {
+    flex: 1; display: grid; gap: var(--gap); min-height: 0;
+    grid-template-columns: minmax(0, 1.55fr) minmax(300px, 1fr);
+  }
+  @media (max-width: 860px) { main { grid-template-columns: 1fr; overflow-y: auto; } body { overflow: auto; } }
+  .col { display: flex; flex-direction: column; gap: var(--gap); min-height: 0; min-width: 0; }
+  .tile {
+    border-radius: var(--r); padding: 18px 20px; background: var(--tile);
+    box-shadow: 0 1px 2px rgba(0,0,0,.06), 0 12px 32px rgba(0,0,0,.07);
+  }
+  .tile.ink { background: var(--ink); color: var(--text-inv); }
+  .tile.peach {
+    background:
+      radial-gradient(90% 120% at 18% 8%, rgba(255,255,255,.75), transparent 55%),
+      radial-gradient(110% 130% at 82% 92%, #edb9c8 0%, transparent 62%),
+      radial-gradient(120% 120% at 55% 45%, #f4c7b3 0%, #f4ddd2 70%);
+    color: #4c3a35;
+  }
+  .tile.lime {
+    background:
+      radial-gradient(100% 130% at 20% 10%, rgba(255,255,255,.8), transparent 58%),
+      linear-gradient(155deg, #f2f6dd, #e8f0c2);
+    color: #494f35;
+  }
+  .microlabel {
+    font-size: 9px; letter-spacing: .24em; text-transform: uppercase;
+    color: var(--muted); font-weight: 600; margin-bottom: 12px;
+  }
+  .ink .microlabel { color: var(--muted-inv); }
+  .peach .microlabel { color: #a07a6d; }
+  .lime .microlabel { color: #8a9067; }
+
+  /* 星図タイル */
+  #maptile { flex: 1.35; display: flex; flex-direction: column; min-height: 220px; position: relative; }
+  #semantic { flex: 1; width: 100%; min-height: 0; display: block; }
   #tip {
-    position: absolute; pointer-events: none; display: none;
-    background: #1a2027ee; border: 1px solid var(--line); border-radius: 8px;
-    padding: 8px 10px; font-size: 11px; line-height: 1.7; max-width: 260px; z-index: 5;
+    position: absolute; pointer-events: none; display: none; z-index: 5;
+    background: rgba(245,245,246,.96); color: var(--text);
+    border-radius: 14px; padding: 9px 12px; font-size: 11px; line-height: 1.7; max-width: 250px;
+    box-shadow: 0 8px 24px rgba(0,0,0,.25);
   }
-  #tip b { color: var(--accent); }
-  #empty {
-    position: absolute; inset: 0; display: none; z-index: 2;
-    align-items: center; justify-content: center; flex-direction: column; gap: 8px;
-    color: var(--dim); font-size: 13px; text-align: center; line-height: 2;
-  }
-  #stats { position: absolute; left: 14px; bottom: 12px; font-size: 11px; color: var(--dim); }
+  /* タイムラインタイル */
+  #timetile { flex: 1; display: flex; flex-direction: column; min-height: 150px; }
+  #timeline { flex: 1; width: 100%; min-height: 0; display: block; }
+
+  /* ヒーロー数値 */
+  .heroNums { display: flex; gap: 22px; align-items: baseline; flex-wrap: wrap; }
+  .heroNum b { font-size: 42px; font-weight: 300; line-height: 1.05; font-variant-numeric: tabular-nums; display: block; }
+  .heroNum span { font-size: 9px; letter-spacing: .2em; text-transform: uppercase; opacity: .55; font-weight: 600; }
+
+  /* ランキング */
+  .rank { display: flex; flex-direction: column; gap: 8px; }
+  .rankrow { display: grid; grid-template-columns: minmax(70px, auto) 1fr auto; gap: 10px; align-items: center; font-size: 11.5px; }
+  .rankrow .name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .rankrow .bar { height: 8px; border-radius: 99px; background: var(--tile-2); overflow: hidden; }
+  .rankrow .bar i { display: block; height: 100%; border-radius: 99px; }
+  .rankrow .n { font-variant-numeric: tabular-nums; color: var(--muted); font-size: 11px; }
+  .empty { color: var(--muted); font-size: 11.5px; line-height: 1.9; }
 </style>
 </head>
 <body>
 <header>
-  <h1>RVW<span>◦</span>記憶の地図</h1>
-  <div class="sub">同定された個体の埋め込み(512次元)をPCAで2次元に投影 — 意味的に近いものは近くに並ぶ</div>
-  <a href="index.html">← 観測に戻る</a>
+  <h1>RVW</h1>
+  <div class="sub">MEMORY MAP — 観測の記録と意味の配置</div>
+  <div class="spacer"></div>
+  <a href="index.html">← Observe</a>
 </header>
-<div id="wrap">
-  <canvas id="map"></canvas>
-  <div id="empty">
-    <div>まだ地図に置ける記憶がありません</div>
-    <div style="font-size:11px">観測ページでゼロショット同定の語彙を適用し、<br>
-    対象が画面から消える (または⏹停止する) と最終同定が記録されます</div>
+
+<main>
+  <div class="col">
+    <div class="tile ink" id="maptile">
+      <div class="microlabel">Semantic Space — 意味的に近いものは近くに置かれる (512次元→PCA)</div>
+      <canvas id="semantic"></canvas>
+      <div id="tip"></div>
+    </div>
+    <div class="tile" id="timetile">
+      <div class="microlabel">Timeline — いつ・どれくらいの間そこに居たか</div>
+      <canvas id="timeline"></canvas>
+    </div>
   </div>
-  <div id="tip"></div>
-  <div id="stats"></div>
-</div>
+  <div class="col">
+    <div class="tile peach">
+      <div class="microlabel">Observations</div>
+      <div class="heroNums">
+        <div class="heroNum"><b id="n-total">0</b><span>出現</span></div>
+        <div class="heroNum"><b id="n-kinds">0</b><span>種類</span></div>
+        <div class="heroNum"><b id="n-stay">0<i style="font-size:16px;font-style:normal">s</i></b><span>平均滞在</span></div>
+      </div>
+    </div>
+    <div class="tile" style="flex:1; min-height:0; overflow-y:auto;">
+      <div class="microlabel">Most Seen — よく現れたもの</div>
+      <div class="rank" id="rank"><div class="empty">まだ記録がありません</div></div>
+    </div>
+    <div class="tile lime">
+      <div class="microlabel">How it works</div>
+      <div style="font-size:11.5px; line-height:1.95;">
+        観測ページでゼロショット同定を適用した個体が画面から消える(または⏹停止)と、
+        その「平均埋め込み・軸別の結論・滞在時間」がここに堆積します。
+        星図の距離は意味の距離 — 観測を重ねるほど、あなたが見てきた世界の地形が現れます。
+      </div>
+    </div>
+  </div>
+</main>
+
 <script>
 'use strict';
-/* ---------- IndexedDB 読み出し (観測ページと同一ストア) ---------- */
+/* ---------- IndexedDB ---------- */
 function openDB() {
   return new Promise((res, rej) => {
     const req = indexedDB.open('rvw_memory', 1);
@@ -81,7 +163,21 @@ function getAll(db) {
   });
 }
 
-/* ---------- PCA (べき乗法で上位2主成分) ---------- */
+/* ---------- 共通 ---------- */
+function hue(label) {
+  let h = 0;
+  for (let i = 0; i < String(label).length; i++) h = (h * 31 + String(label).charCodeAt(i)) >>> 0;
+  return h % 360;
+}
+function cosSim(a, b) { let s = 0; for (let i = 0; i < a.length; i++) s += a[i] * b[i]; return s; }
+function fitCanvas(c) {
+  const dpr = Math.min(devicePixelRatio || 1, 2);
+  const W = Math.round(c.clientWidth * dpr), H = Math.round(c.clientHeight * dpr);
+  if (c.width !== W || c.height !== H) { c.width = W; c.height = H; }
+  return [W, H, dpr];
+}
+
+/* ---------- PCA (べき乗法・決定的初期値) ---------- */
 function pca2(vectors) {
   const n = vectors.length, d = vectors[0].length;
   const mean = new Float64Array(d);
@@ -89,14 +185,14 @@ function pca2(vectors) {
   for (let i = 0; i < d; i++) mean[i] /= n;
   const X = vectors.map(v => { const r = new Float64Array(d); for (let i = 0; i < d; i++) r[i] = v[i] - mean[i]; return r; });
   const dot = (a, b) => { let s = 0; for (let i = 0; i < d; i++) s += a[i] * b[i]; return s; };
-  const covMul = (vec) => {  // (X^T X) vec
+  const covMul = (vec) => {
     const out = new Float64Array(d);
     for (const row of X) { const t = dot(row, vec); for (let i = 0; i < d; i++) out[i] += row[i] * t; }
     return out;
   };
   const power = (orth) => {
     let v = new Float64Array(d);
-    for (let i = 0; i < d; i++) v[i] = Math.sin(i * 12.9898 + (orth ? 78.233 : 0)) * 43758.5453 % 1; // 決定的な初期値
+    for (let i = 0; i < d; i++) v[i] = Math.sin(i * 12.9898 + (orth ? 78.233 : 0)) * 43758.5453 % 1;
     for (let it = 0; it < 40; it++) {
       v = covMul(v);
       if (orth) { const p = dot(v, orth); for (let i = 0; i < d; i++) v[i] -= p * orth[i]; }
@@ -109,86 +205,125 @@ function pca2(vectors) {
   return X.map(row => [dot(row, p1), dot(row, p2)]);
 }
 
-/* ---------- 描画 ---------- */
-const canvas = document.getElementById('map');
-const ctx = canvas.getContext('2d');
+/* ---------- 星図 (チャコール面) ---------- */
+const semCanvas = document.getElementById('semantic');
 const tip = document.getElementById('tip');
 let nodes = [];
 
-function hue(label) {
-  let h = 0;
-  for (let i = 0; i < label.length; i++) h = (h * 31 + label.charCodeAt(i)) >>> 0;
-  return h % 360;
-}
-function cosSim(a, b) { let s = 0; for (let i = 0; i < a.length; i++) s += a[i] * b[i]; return s; }
-
-function layout(records) {
+function layoutSemantic(records) {
   const pts = pca2(records.map(r => r.embedding));
   let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
   for (const [x, y] of pts) { minX = Math.min(minX, x); maxX = Math.max(maxX, x); minY = Math.min(minY, y); maxY = Math.max(maxY, y); }
-  const spanX = (maxX - minX) || 1, spanY = (maxY - minY) || 1;
+  const sx = (maxX - minX) || 1, sy = (maxY - minY) || 1;
   nodes = records.map((r, i) => ({
-    r,
-    nx: (pts[i][0] - minX) / spanX,
-    ny: (pts[i][1] - minY) / spanY,
-    hue: hue(r.label || '?'),
-    size: 5 + Math.min(10, Math.sqrt(r.votes || 1) * 2.4)
+    r, nx: (pts[i][0] - minX) / sx, ny: (pts[i][1] - minY) / sy,
+    hue: hue(r.label), size: 4 + Math.min(9, Math.sqrt(r.votes || 1) * 2.2)
   }));
-  // ほぼ同一位置 (同じ個体の再観測など) は決定的な微小ジッターで重なりを解く
+  // 重なり回避 (黄金角ジッター)
   for (let i = 0; i < nodes.length; i++) {
     for (let j = 0; j < i; j++) {
-      if (Math.hypot(nodes[i].nx - nodes[j].nx, nodes[i].ny - nodes[j].ny) < 0.012) {
-        const a = (i * 2.399963) % (Math.PI * 2); // 黄金角で散らす
-        nodes[i].nx += Math.cos(a) * 0.02;
-        nodes[i].ny += Math.sin(a) * 0.02;
+      if (Math.hypot(nodes[i].nx - nodes[j].nx, nodes[i].ny - nodes[j].ny) < 0.015) {
+        const a = (i * 2.399963) % (Math.PI * 2);
+        nodes[i].nx += Math.cos(a) * 0.022;
+        nodes[i].ny += Math.sin(a) * 0.022;
       }
     }
   }
+  // クラスタリング (貪欲, cos>0.88) → クラスタに「代表ラベル + 数」を付ける
+  const clusters = [];
+  const assigned = new Array(nodes.length).fill(-1);
+  for (let i = 0; i < nodes.length; i++) {
+    if (assigned[i] >= 0) continue;
+    const c = { members: [i] };
+    assigned[i] = clusters.length;
+    for (let j = i + 1; j < nodes.length; j++) {
+      if (assigned[j] >= 0) continue;
+      if (cosSim(nodes[i].r.embedding, nodes[j].r.embedding) > 0.88) {
+        c.members.push(j); assigned[j] = clusters.length;
+      }
+    }
+    clusters.push(c);
+  }
+  for (const c of clusters) {
+    const counts = {};
+    let cx = 0, cy = 0;
+    for (const m of c.members) {
+      const l = nodes[m].r.label || '?';
+      counts[l] = (counts[l] || 0) + 1;
+      cx += nodes[m].nx; cy += nodes[m].ny;
+    }
+    c.cx = cx / c.members.length; c.cy = cy / c.members.length;
+    c.label = Object.entries(counts).sort((a, b) => b[1] - a[1])[0][0];
+    c.n = c.members.length;
+  }
+  return clusters;
 }
 
-function draw() {
-  const dpr = Math.min(devicePixelRatio || 1, 2);
-  const W = canvas.clientWidth * dpr, H = canvas.clientHeight * dpr;
-  if (canvas.width !== W || canvas.height !== H) { canvas.width = W; canvas.height = H; }
+let clusters = [];
+function drawSemantic() {
+  const [W, H, dpr] = fitCanvas(semCanvas);
+  const ctx = semCanvas.getContext('2d');
   ctx.clearRect(0, 0, W, H);
-  const pad = 70 * dpr;
-  const px = (n) => pad + n.nx * (W - pad * 2);
-  const py = (n) => pad + n.ny * (H - pad * 2);
+  if (!nodes.length) {
+    ctx.fillStyle = 'rgba(255,255,255,.35)';
+    ctx.font = `${11 * dpr}px system-ui`;
+    ctx.textAlign = 'center';
+    ctx.fillText('観測を重ねると、ここに意味の地形が現れます', W / 2, H / 2);
+    ctx.textAlign = 'left';
+    return;
+  }
+  const pad = 56 * dpr;
+  const px = n => pad + n.nx * (W - pad * 2);
+  const py = n => pad + n.ny * (H - pad * 2);
 
-  // 意味的に近い個体 (cos>0.9) を細い線で結ぶ — 記憶の星座
+  // クラスタ内接続 (同じ意味のものを繋ぐ)
   ctx.lineWidth = 1;
-  for (let i = 0; i < nodes.length; i++) {
-    for (let j = i + 1; j < nodes.length; j++) {
-      const s = cosSim(nodes[i].r.embedding, nodes[j].r.embedding);
-      if (s > 0.9) {
-        ctx.strokeStyle = `hsl(${nodes[i].hue} 70% 60% / ${(s - 0.9) * 4})`;
-        ctx.beginPath(); ctx.moveTo(px(nodes[i]), py(nodes[i])); ctx.lineTo(px(nodes[j]), py(nodes[j])); ctx.stroke();
-      }
+  for (const c of clusters) {
+    if (c.members.length < 2) continue;
+    const h = nodes[c.members[0]].hue;
+    ctx.strokeStyle = `hsl(${h} 55% 62% / .3)`;
+    const ccx = pad + c.cx * (W - pad * 2), ccy = pad + c.cy * (H - pad * 2);
+    for (const m of c.members) {
+      ctx.beginPath(); ctx.moveTo(ccx, ccy); ctx.lineTo(px(nodes[m]), py(nodes[m])); ctx.stroke();
     }
   }
-
+  // 点 (ソフトグロー)
   for (const n of nodes) {
     const x = px(n), y = py(n), s = n.size * dpr;
-    const g = ctx.createRadialGradient(x, y, 0, x, y, s * 2.4);
-    g.addColorStop(0, `hsl(${n.hue} 90% 65% / .9)`);
-    g.addColorStop(0.45, `hsl(${n.hue} 90% 55% / .25)`);
+    const g = ctx.createRadialGradient(x, y, 0, x, y, s * 2.2);
+    g.addColorStop(0, `hsl(${n.hue} 75% 68% / .85)`);
+    g.addColorStop(0.5, `hsl(${n.hue} 75% 58% / .2)`);
     g.addColorStop(1, 'transparent');
     ctx.fillStyle = g;
-    ctx.beginPath(); ctx.arc(x, y, s * 2.4, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = `hsl(${n.hue} 95% 72%)`;
-    ctx.beginPath(); ctx.arc(x, y, s * 0.5, 0, Math.PI * 2); ctx.fill();
-    ctx.font = `${11 * dpr}px system-ui, sans-serif`;
-    ctx.fillStyle = `hsl(${n.hue} 60% 80% / .9)`;
-    ctx.fillText(n.r.label || '?', x + s + 4 * dpr, y + 4 * dpr);
+    ctx.beginPath(); ctx.arc(x, y, s * 2.2, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = `hsl(${n.hue} 80% 75%)`;
+    ctx.beginPath(); ctx.arc(x, y, s * 0.42, 0, Math.PI * 2); ctx.fill();
+  }
+  // クラスタラベル (代表名 + 個数) — 地図の「地名」
+  for (const c of clusters) {
+    const ccx = pad + c.cx * (W - pad * 2), ccy = pad + c.cy * (H - pad * 2);
+    const h = nodes[c.members[0]].hue;
+    ctx.font = `600 ${11.5 * dpr}px "Avenir Next", Inter, system-ui`;
+    const text = c.n > 1 ? `${c.label} ×${c.n}` : c.label;
+    const tw = ctx.measureText(text).width;
+    ctx.fillStyle = 'rgba(20,22,25,.72)';
+    const bx = ccx - tw / 2 - 8 * dpr, by = ccy - 30 * dpr;
+    const bh = 20 * dpr;
+    ctx.beginPath();
+    ctx.roundRect(bx, by - bh / 2, tw + 16 * dpr, bh, bh / 2);
+    ctx.fill();
+    ctx.fillStyle = `hsl(${h} 70% 78%)`;
+    ctx.textBaseline = 'middle';
+    ctx.fillText(text, ccx - tw / 2, by);
   }
 }
 
-canvas.addEventListener('mousemove', (e) => {
-  const rect = canvas.getBoundingClientRect();
+semCanvas.addEventListener('mousemove', (e) => {
+  const rect = semCanvas.getBoundingClientRect();
   const dpr = Math.min(devicePixelRatio || 1, 2);
   const mx = (e.clientX - rect.left) * dpr, my = (e.clientY - rect.top) * dpr;
-  const pad = 70 * dpr, W = canvas.width, H = canvas.height;
-  let best = null, bd = 30 * dpr;
+  const pad = 56 * dpr, W = semCanvas.width, H = semCanvas.height;
+  let best = null, bd = 26 * dpr;
   for (const n of nodes) {
     const x = pad + n.nx * (W - pad * 2), y = pad + n.ny * (H - pad * 2);
     const dd = Math.hypot(mx - x, my - y);
@@ -197,33 +332,108 @@ canvas.addEventListener('mousemove', (e) => {
   if (!best) { tip.style.display = 'none'; return; }
   const r = best.r;
   const axes = (r.axes || []).map(a => `${a.axis}: <b>${a.label}</b> ${(a.prob * 100) | 0}%`).join('<br>');
-  tip.innerHTML = `<b>${r.label}</b> (観測${r.votes || 1}回)<br>${axes}<br>` +
-    `<span style="color:var(--dim)">${new Date(r.ts).toLocaleString('ja-JP')}</span>`;
+  tip.innerHTML = `<b>${r.label}</b> — 観測${r.votes || 1}回<br>${axes}` +
+    `<div style="color:var(--muted); margin-top:2px">${new Date(r.ts).toLocaleString('ja-JP')}</div>`;
   tip.style.display = 'block';
   tip.style.left = (e.clientX - rect.left + 14) + 'px';
   tip.style.top = (e.clientY - rect.top + 14) + 'px';
 });
-canvas.addEventListener('mouseleave', () => { tip.style.display = 'none'; });
+semCanvas.addEventListener('mouseleave', () => { tip.style.display = 'none'; });
 
+/* ---------- タイムライン (ライト面): 出現→消失の滞在バー ---------- */
+function drawTimeline(losts) {
+  const c = document.getElementById('timeline');
+  const [W, H, dpr] = fitCanvas(c);
+  const ctx = c.getContext('2d');
+  ctx.clearRect(0, 0, W, H);
+  const items = losts.slice(-42).map(e => ({
+    start: e.ts - (e.durationMs || 0), end: e.ts, label: e.label
+  })).filter(i => i.end > i.start);
+  if (!items.length) {
+    ctx.fillStyle = 'rgba(0,0,0,.3)';
+    ctx.font = `${11 * dpr}px system-ui`;
+    ctx.textAlign = 'center';
+    ctx.fillText('観測すると滞在の帯がここに並びます', W / 2, H / 2);
+    ctx.textAlign = 'left';
+    return;
+  }
+  const t0 = Math.min(...items.map(i => i.start));
+  const t1 = Math.max(...items.map(i => i.end));
+  const span = Math.max(1000, t1 - t0);
+  const padL = 8 * dpr, padR = 8 * dpr, padT = 6 * dpr, padB = 20 * dpr;
+  const X = t => padL + (t - t0) / span * (W - padL - padR);
+
+  // レーン割当 (重ならない段へ)
+  const lanes = [];
+  items.sort((a, b) => a.start - b.start);
+  for (const it of items) {
+    let l = lanes.findIndex(end => end <= it.start);
+    if (l < 0) { l = lanes.length; lanes.push(0); }
+    lanes[l] = it.end + 800;
+    it.lane = l;
+  }
+  const laneH = Math.min(16 * dpr, (H - padT - padB) / Math.max(4, lanes.length));
+
+  for (const it of items) {
+    const h = hue(it.label);
+    const y = padT + it.lane * laneH;
+    const x0 = X(it.start), x1 = Math.max(X(it.end), x0 + 4 * dpr);
+    ctx.fillStyle = `hsl(${h} 45% 42% / .85)`;
+    ctx.beginPath();
+    ctx.roundRect(x0, y, x1 - x0, laneH * 0.62, laneH * 0.31);
+    ctx.fill();
+  }
+  // 時刻ラベル
+  ctx.fillStyle = 'rgba(0,0,0,.4)';
+  ctx.font = `${9.5 * dpr}px ui-monospace, monospace`;
+  const fmt = t => new Date(t).toLocaleTimeString('ja-JP', { hour: '2-digit', minute: '2-digit' });
+  ctx.fillText(fmt(t0), padL, H - 6 * dpr);
+  const endText = fmt(t1);
+  ctx.fillText(endText, W - padR - ctx.measureText(endText).width, H - 6 * dpr);
+}
+
+/* ---------- 集計 ---------- */
 async function refresh() {
   const db = await openDB();
   const all = await getAll(db);
-  const records = all.filter(e => e.kind === 'identify' && Array.isArray(e.embedding));
-  document.getElementById('stats').textContent =
-    `記憶: ${records.length}個体 / 全イベント ${all.length}件`;
-  if (records.length < 2) {
-    document.getElementById('empty').style.display = 'flex';
-    nodes = [];
-    draw();
-    return;
+  const appears = all.filter(e => e.kind === 'appear');
+  const losts = all.filter(e => e.kind === 'lost');
+  const idents = all.filter(e => e.kind === 'identify' && Array.isArray(e.embedding));
+
+  document.getElementById('n-total').textContent = appears.length;
+  document.getElementById('n-kinds').textContent = new Set(appears.map(e => e.label)).size;
+  const stays = losts.map(e => e.durationMs || 0).filter(v => v > 0);
+  const avg = stays.length ? stays.reduce((a, b) => a + b, 0) / stays.length / 1000 : 0;
+  document.getElementById('n-stay').innerHTML =
+    `${avg >= 10 ? Math.round(avg) : avg.toFixed(1)}<i style="font-size:16px;font-style:normal">s</i>`;
+
+  // ランキング
+  const counts = {};
+  for (const e of appears) counts[e.label] = (counts[e.label] || 0) + 1;
+  const top = Object.entries(counts).sort((a, b) => b[1] - a[1]).slice(0, 7);
+  const rank = document.getElementById('rank');
+  if (top.length) {
+    const max = top[0][1];
+    rank.innerHTML = top.map(([l, n]) => {
+      const h = hue(l);
+      return `<div class="rankrow"><span class="name">${l}</span>` +
+        `<span class="bar"><i style="width:${Math.max(6, n / max * 100)}%; background:hsl(${h} 50% 52%)"></i></span>` +
+        `<span class="n">${n}</span></div>`;
+    }).join('');
   }
-  document.getElementById('empty').style.display = 'none';
-  layout(records);
-  draw();
+
+  // 星図
+  if (idents.length >= 2) {
+    clusters = layoutSemantic(idents);
+  } else {
+    nodes = []; clusters = [];
+  }
+  drawSemantic();
+  drawTimeline(losts);
 }
 
-window.addEventListener('resize', draw);
-setInterval(refresh, 5000); // 観測ページ側の追記を自動反映
+window.addEventListener('resize', () => { drawSemantic(); });
+setInterval(refresh, 5000);
 refresh();
 </script>
 </body>
