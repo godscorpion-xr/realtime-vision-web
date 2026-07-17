@@ -300,8 +300,8 @@
       <div class="microlabel" style="color:#7a8158">Layers</div>
       <div class="row"><label><input type="checkbox" id="ext-hand"> ✋ ハンドトラッキング</label></div>
       <div class="row"><label><input type="checkbox" id="chk-three"> 🔮 3Dシジル</label></div>
-      <div class="row"><label><input type="checkbox" id="ext-sound"> 🔊 サウンドスケープ</label></div>
-      <div class="row"><label><input type="checkbox" id="ext-echo"> 👻 残像</label></div>
+      <div class="row"><label><input type="checkbox" id="ext-flow"> ✨ パーティクルフロー</label></div>
+      <div class="row"><label><input type="checkbox" id="ext-glitch"> ⚡ グリッチ具現化</label></div>
       <div class="dim" id="ext-status" style="color:#8a9067">全て疎結合レイヤー — 個別にON/OFF可</div>
     </div>
 
@@ -1934,314 +1934,490 @@ class HandLayer {
 }
 
 
-/* ===== src/ext/sound-layer.js ===== */
-/* SoundLayer v2 — サウンドスケープ: 「いま画面に居るものたち」の持続的な音像。
+/* ===== src/ext/flow-layer.js ===== */
+/* FlowLayer v3 — オービタルリボン: 同定物を周回する連続した光の輪。
  *
- * v1の反省: 出現/消失の単発音は情報にもならず音楽にもならなかった。
- * v2の設計: 音がシーンの状態そのものになる。
- *  - 確定トラック1つ = 1ボイス (持続音)。居る間ずっと静かに鳴り続ける
- *  - 音高 = ラベルのハッシュ → ペンタトニック (同じ種類は常に同じ音)
- *  - パン = 画面上のX位置に追従 / 音量 = 対象の大きさに追従
- *  - 出現 = 0.9秒かけて立ち上がる / 消失 = 1.6秒かけて減衰して消える
- *  - 各ボイスに周期の異なる緩いトレモロ → 和音が呼吸する
- *  → 目を閉じても「何が・どこに・どれくらいの存在感で」居るかが聴こえる
+ * v1(自由物理)=雪、v2(点描軌道)=粉塵。学び: 「点の集合」は静止画で構図にならない。
+ * v3は**連続ジオメトリ**: 各対象に3本の傾いた楕円 LineLoop。
+ *  - 頂点カラーを毎フレーム回転 → 彗星の光が線の上を流れる (先頭=白熱、尾=対象色→消灯)
+ *  - 先頭には加算グロースプライト (蛍のような頭部)
+ *  - リングごとに速度・傾き・向きが異なり、全体がゆっくり歳差運動 → 明確に3D
+ *  - 出現 = 半径3倍からの螺旋収束 / 消失 = 展開しながらフェード
+ *  - 掴み(object:grabbed) = 半径がばねで弾む
  *
- * 購読: 'tracks' (状態) と 'object:identified' (初回のみ、名付けのチャイム) */
+ * 購読: 'tracks' / 'object:grabbed'。正規化0-1正射影 + アスペクト補正。 */
 
-const PENTATONIC = [0, 3, 5, 7, 10, 12, 15, 17];  // マイナーペンタ寄り (半音)
-const BASE_FREQ = 110;                              // A2 — 低めの静かな帯域
-const MAX_VOICES = 8;
+const THREE_CDN = 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js';
+const RINGS = 3;
+const SEGS = 96;        // 楕円の頂点数
+const COMETS = 2;       // リングごとの彗星
+const HEADS = 2;        // リングごとの頭部スプライト
 
-class SoundLayer {
-  constructor(bus, opts = {}) {
+function damp(a, b, l, dt) { return a + (b - a) * (1 - Math.exp(-l * dt)); }
+
+class FlowLayer {
+  constructor(stage, bus) {
+    this.stage = stage;
     this.bus = bus;
-    this.opts = Object.assign({ volume: 0.22 }, opts);
-    this.ctx = null;
-    this.master = null;
     this.enabled = false;
-    this.voices = new Map();       // trackId → voice
-    this.notesPlayed = 0;          // 検証用 (チャイム含む発音回数)
-    this._identified = new Set();
+    this.T = null;
+    this.renderer = null; this.scene = null; this.camera = null; this.canvas = null;
+    this._tracks = [];
+    this._orbs = new Map();   // trackId → orb
     this._unsubs = [];
+    this._raf = 0;
+    this._lastT = performance.now();
+    this._time = 0;
+    this._glowTex = null;
   }
 
-  get voicesActive() { return this.voices.size; }
+  async init() {
+    if (this.T) return;
+    const T = this.T = await import(THREE_CDN);
+    this.canvas = document.createElement('canvas');
+    Object.assign(this.canvas.style, {
+      position: 'absolute', inset: '0', width: '100%', height: '100%',
+      zIndex: 1, pointerEvents: 'none'
+    });
+    this.renderer = new T.WebGLRenderer({ canvas: this.canvas, alpha: true, antialias: true, preserveDrawingBuffer: true });
+    this.renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
+    this.scene = new T.Scene();
+    this.camera = new T.OrthographicCamera(0, 1, 0, 1, -1, 1);
+
+    const c = document.createElement('canvas');
+    c.width = c.height = 64;
+    const g = c.getContext('2d');
+    const gr = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+    gr.addColorStop(0, 'rgba(255,255,255,1)');
+    gr.addColorStop(0.3, 'rgba(255,255,255,.5)');
+    gr.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = gr; g.fillRect(0, 0, 64, 64);
+    this._glowTex = new T.CanvasTexture(c);
+  }
 
   async enable() {
+    await this.init();
     if (this.enabled) return;
-    if (!this.ctx) {
-      this.ctx = new (window.AudioContext || window.webkitAudioContext)();
-      this.master = this.ctx.createGain();
-      this.master.gain.value = this.opts.volume;
-      // 高域を落として「環境音」の帯域に収める
-      const lp = this.ctx.createBiquadFilter();
-      lp.type = 'lowpass'; lp.frequency.value = 2400; lp.Q.value = 0.4;
-      this.master.connect(lp); lp.connect(this.ctx.destination);
-    }
-    if (this.ctx.state === 'suspended') await this.ctx.resume();
     this.enabled = true;
+    this.stage.appendChild(this.canvas);
     this._unsubs = [
-      this.bus.on('tracks', (tracks) => this._sync(tracks)),
-      this.bus.on('object:identified', (r) => {
-        if (this._identified.has(r.id)) return;
-        this._identified.add(r.id);
-        this._chime(this._freqFromLabel(r.axes?.[0]?.label || r.label || '?'));
+      this.bus.on('tracks', (t) => { this._tracks = t; }),
+      this.bus.on('object:grabbed', (o) => {
+        const orb = this._orbs.get(o.id);
+        if (orb) orb.bv += 3.4;
       })
     ];
+    let lastRaf = 0;
+    const loop = () => {
+      if (!this.enabled) return;
+      lastRaf = performance.now();
+      this._step();
+      this._raf = requestAnimationFrame(loop);
+    };
+    this._raf = requestAnimationFrame(loop);
+    this._fallback = setInterval(() => {
+      if (this.enabled && performance.now() - lastRaf > 250) this._step();
+    }, 33);
   }
 
   disable() {
     this.enabled = false;
+    cancelAnimationFrame(this._raf);
+    if (this._fallback) { clearInterval(this._fallback); this._fallback = null; }
     for (const u of this._unsubs) u();
     this._unsubs = [];
-    for (const [id] of this.voices) this._release(id, 0.4);
-    if (this.ctx) setTimeout(() => { if (!this.enabled && this.ctx.state === 'running') this.ctx.suspend(); }, 600);
+    if (this.canvas && this.canvas.parentNode) this.canvas.parentNode.removeChild(this.canvas);
+    for (const [, o] of this._orbs) this._removeOrb(o);
+    this._orbs.clear();
   }
 
-  /* ---- シーン状態 → ボイス集合の同期 ---- */
-  _sync(tracks) {
-    if (!this.enabled) return;
-    const confirmed = tracks.filter(t => t.confirmed).slice(0, MAX_VOICES);
-    const alive = new Set();
-    const t = this.ctx.currentTime;
-
-    for (const tr of confirmed) {
-      alive.add(tr.id);
-      let v = this.voices.get(tr.id);
-      if (!v) {
-        v = this._spawnVoice(tr);
-        this.voices.set(tr.id, v);
-        this.notesPlayed++;
+  _makeOrb(id, hue) {
+    const T = this.T;
+    const col = new T.Color().setHSL(hue / 360, 0.9, 0.6);
+    const rings = [];
+    for (let ri = 0; ri < RINGS; ri++) {
+      const geo = new T.BufferGeometry();
+      geo.setAttribute('position', new T.BufferAttribute(new Float32Array(SEGS * 3), 3));
+      geo.setAttribute('color', new T.BufferAttribute(new Float32Array(SEGS * 3), 3));
+      const mat = new T.LineBasicMaterial({
+        vertexColors: true, transparent: true, opacity: 1,
+        blending: T.AdditiveBlending, depthWrite: false
+      });
+      const line = new T.LineLoop(geo, mat);
+      line.frustumCulled = false;
+      this.scene.add(line);
+      // 頭部スプライト
+      const heads = [];
+      for (let h = 0; h < HEADS; h++) {
+        const sp = new T.Sprite(new T.SpriteMaterial({
+          map: this._glowTex, color: col, transparent: true, opacity: 0.95,
+          blending: T.AdditiveBlending, depthWrite: false
+        }));
+        sp.scale.setScalar(0.028);
+        this.scene.add(sp);
+        heads.push(sp);
       }
-      // 位置と大きさへの追従 (setTargetAtTime = 音のばね)
-      const panX = Math.max(-1, Math.min(1, (tr.bbox[0] + tr.bbox[2] / 2) * 2 - 1));
-      const size = Math.sqrt(Math.min(1, tr.bbox[2] * tr.bbox[3]));       // 面積→存在感
-      const target = 0.05 + size * 0.22;
-      if (v.pan) v.pan.pan.setTargetAtTime(panX, t, 0.25);
-      v.level.gain.setTargetAtTime(target, t, 0.4);
+      rings.push({ geo, mat, line, heads });
+    }
+    return { id, hue, colR: col.r, colG: col.g, colB: col.b, rings,
+             x: 0, y: 0, r: 0.1, born: this._time, leftAt: null, bounce: 0, bv: 0 };
+  }
+
+  _removeOrb(o) {
+    for (const rg of o.rings) {
+      this.scene.remove(rg.line);
+      rg.geo.dispose(); rg.mat.dispose();
+      for (const h of rg.heads) { this.scene.remove(h); h.material.dispose(); }
+    }
+  }
+
+  _resize() {
+    const w = this.stage.clientWidth, h = this.stage.clientHeight;
+    if (!w || !h) return 16 / 9;
+    const pr = this.renderer.getPixelRatio();
+    if (this.canvas.width !== Math.round(w * pr)) this.renderer.setSize(w, h, false);
+    return w / h;
+  }
+
+  _step() {
+    const now = performance.now();
+    const dt = Math.min(0.05, (now - this._lastT) / 1000);
+    this._lastT = now;
+    this._time += dt;
+    const t = this._time;
+    const aspect = this._resize();
+
+    // ---- 対象 → orb 同期 ----
+    const alive = new Set();
+    for (const tr of this._tracks) {
+      if (!tr.confirmed) continue;
+      alive.add(tr.id);
+      let o = this._orbs.get(tr.id);
+      const cx = tr.bbox[0] + tr.bbox[2] / 2;
+      const cy = tr.bbox[1] + tr.bbox[3] / 2;
+      // 半径は下限/上限でクランプ — 大きな対象でも軌道が画面を覆わない
+      const rT = Math.min(0.17, Math.max(0.04, Math.min(tr.bbox[2] / aspect, tr.bbox[3]) * 0.5));
+      if (!o) {
+        o = this._makeOrb(tr.id, (tr.id * 47) % 360);
+        o.x = cx; o.y = cy; o.r = rT;
+        this._orbs.set(tr.id, o);
+      }
+      o.leftAt = null;
+      o.x = damp(o.x, cx, 10, dt);
+      o.y = damp(o.y, cy, 10, dt);
+      o.r = damp(o.r, rT, 6, dt);
+    }
+    for (const [id, o] of this._orbs) {
+      if (!alive.has(id) && o.leftAt === null) o.leftAt = t;
+      if (o.leftAt !== null && t - o.leftAt > 0.9) { this._removeOrb(o); this._orbs.delete(id); continue; }
+      const acc = -90 * o.bounce - 9 * o.bv;
+      o.bv += acc * dt;
+      o.bounce += o.bv * dt;
     }
 
-    for (const [id] of this.voices) {
-      if (!alive.has(id)) this._release(id, 1.6);
+    // ---- 各orbのリング更新 ----
+    for (const [, o] of this._orbs) {
+      const age = t - o.born;
+      const spiral = 1 + 2.6 * Math.exp(-4.5 * age);
+      let fade = Math.min(1, age * 2.4);
+      let expand = 1;
+      if (o.leftAt !== null) {
+        const g = (t - o.leftAt) / 0.9;
+        expand = 1 + g * 1.6;
+        fade *= Math.max(0, 1 - g);
+      }
+      const R = o.r * spiral * expand * (1 + o.bounce);
+
+      for (let ri = 0; ri < RINGS; ri++) {
+        const rg = o.rings[ri];
+        const dir = ri % 2 ? 1 : -1;
+        const speed = (0.22 + ri * 0.07) * dir;
+        const tilt = (ri / RINGS) * Math.PI + t * 0.15;
+        const ca = Math.cos(tilt), sa = Math.sin(tilt);
+        const squash = 0.30 + ri * 0.06;
+        const posA = rg.geo.attributes.position.array;
+        const colA = rg.geo.attributes.color.array;
+        const flow = t * speed;
+
+        for (let j = 0; j < SEGS; j++) {
+          const u = j / SEGS;
+          const phi = u * Math.PI * 2;
+          const rr = R * (1 + 0.04 * Math.sin(phi * 3 + ri * 2));
+          const lx = Math.cos(phi) * rr;
+          const ly = Math.sin(phi) * rr * squash;
+          posA[j * 3] = o.x + (lx * ca - ly * sa) / aspect;
+          posA[j * 3 + 1] = o.y + (lx * sa + ly * ca);
+          posA[j * 3 + 2] = 0;
+          // 彗星: 線上を流れる明滅 (先頭=白熱、尾=対象色、末端=消灯)
+          const k = ((u - flow) * COMETS % 1 + 1) % 1;
+          const head = Math.pow(k, 2.6);
+          const base = 0.16 + 0.84 * head;
+          colA[j * 3] = (o.colR + (1 - o.colR) * head * 0.9) * base * fade;
+          colA[j * 3 + 1] = (o.colG + (1 - o.colG) * head * 0.9) * base * fade;
+          colA[j * 3 + 2] = (o.colB + (1 - o.colB) * head * 0.9) * base * fade;
+        }
+        rg.geo.attributes.position.needsUpdate = true;
+        rg.geo.attributes.color.needsUpdate = true;
+        rg.mat.opacity = fade;
+
+        // 頭部スプライト: 彗星の先頭位置に追従
+        for (let h = 0; h < rg.heads.length; h++) {
+          const uHead = ((flow + (h + 1) / COMETS) % 1 + 1) % 1;
+          const phi = uHead * Math.PI * 2;
+          const rr = R * (1 + 0.04 * Math.sin(phi * 3 + ri * 2));
+          const lx = Math.cos(phi) * rr;
+          const ly = Math.sin(phi) * rr * squash;
+          const sp = rg.heads[h];
+          sp.position.set(o.x + (lx * ca - ly * sa) / aspect, o.y + (lx * sa + ly * ca), 0);
+          sp.scale.setScalar((0.022 + 0.010 * Math.sin(t * 3 + h * 2 + ri)) * (0.5 + R * 2.2));
+          sp.material.opacity = 0.9 * fade;
+        }
+      }
     }
-  }
-
-  _spawnVoice(tr) {
-    const t = this.ctx.currentTime;
-    const freq = this._freqFromLabel(tr.label || '?');
-
-    const osc = this.ctx.createOscillator();
-    osc.type = 'triangle';
-    osc.frequency.value = freq;
-    const osc2 = this.ctx.createOscillator();          // 微デチューンで厚み
-    osc2.type = 'sine';
-    osc2.frequency.value = freq * 2.003;
-
-    const level = this.ctx.createGain();               // 存在感 (面積追従)
-    level.gain.setValueAtTime(0.0001, t);
-    level.gain.exponentialRampToValueAtTime(0.12, t + 0.9); // アタック0.9s
-
-    const trem = this.ctx.createGain();                // トレモロ (呼吸)
-    trem.gain.value = 1;
-    const lfo = this.ctx.createOscillator();
-    lfo.frequency.value = 0.12 + Math.random() * 0.18; // 個体ごとに周期が違う
-    const lfoDepth = this.ctx.createGain();
-    lfoDepth.gain.value = 0.3;
-    lfo.connect(lfoDepth); lfoDepth.connect(trem.gain);
-
-    const osc2Gain = this.ctx.createGain();
-    osc2Gain.gain.value = 0.35;
-
-    let pan = null;
-    let out = trem;
-    if (this.ctx.createStereoPanner) {
-      pan = this.ctx.createStereoPanner();
-      out.connect(pan); pan.connect(this.master);
-    } else {
-      out.connect(this.master);
-    }
-    osc.connect(level);
-    osc2.connect(osc2Gain); osc2Gain.connect(level);
-    level.connect(trem);
-
-    osc.start(t); osc2.start(t); lfo.start(t);
-    return { osc, osc2, lfo, level, trem, pan };
-  }
-
-  _release(id, sec) {
-    const v = this.voices.get(id);
-    if (!v) return;
-    this.voices.delete(id);
-    const t = this.ctx.currentTime;
-    v.level.gain.cancelScheduledValues(t);
-    v.level.gain.setTargetAtTime(0.0001, t, sec / 3);
-    const stopAt = t + sec + 0.3;
-    try { v.osc.stop(stopAt); v.osc2.stop(stopAt); v.lfo.stop(stopAt); } catch (_) {}
-  }
-
-  _hash(s) {
-    let h = 0;
-    for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0;
-    return h;
-  }
-
-  _freqFromLabel(label) {
-    const semi = PENTATONIC[this._hash(label) % PENTATONIC.length];
-    return BASE_FREQ * Math.pow(2, semi / 12);
-  }
-
-  /* 初回同定の「名付け」— 完全五度の柔らかいチャイム (1個体1回だけ) */
-  _chime(freq) {
-    if (!this.enabled) return;
-    const t = this.ctx.currentTime;
-    [[freq * 2, 0], [freq * 3, 0.14]].forEach(([f, dt]) => {
-      const osc = this.ctx.createOscillator();
-      const gain = this.ctx.createGain();
-      osc.type = 'sine';
-      osc.frequency.value = f;
-      gain.gain.setValueAtTime(0.0001, t + dt);
-      gain.gain.exponentialRampToValueAtTime(0.16, t + dt + 0.02);
-      gain.gain.exponentialRampToValueAtTime(0.0001, t + dt + 1.4);
-      osc.connect(gain); gain.connect(this.master);
-      osc.start(t + dt); osc.stop(t + dt + 1.5);
-    });
-    this.notesPlayed++;
+    this.renderer.render(this.scene, this.camera);
   }
 }
 
 
-/* ===== src/ext/echo-layer.js ===== */
-/* EchoLayer v2 — 残像: 消えたものの「実際の姿」がその場に焼き付き、ゆっくり消える。
+/* ===== src/ext/glitch-layer.js ===== */
+/* GlitchLayer — グリッチ具現化: 出現/消失を「実映像そのもの」のシェーダー演出にする。
  *
- * v1の反省: 抽象的な彗星の軌跡は何を意味するのか分からなかった。
- * v2の設計: 意味を直接見せる。
- *  - 追跡中、個体のクロップ画像を約2秒ごとに静かにキャッシュしておく
- *  - 消失した瞬間、最後の姿がその場に「残像」として現れ、
- *    わずかに浮き上がりながらぼけて消えていく (約3.5秒)
- *  → 「そこに何が居たか」の記憶が、映像そのものの物質で可視化される
+ * 技法 (アワード級サイトのレイヤードポストエフェクト構成を1シェーダーに凝縮):
+ *  - スライス変位 (横帯ごとの時間量子化ジッター)
+ *  - RGBチャンネル分離 (色収差)
+ *  - ノイズディゾルブ (ピクセル単位の欠落)
+ *  - 走査線
+ *  出現 = グリッチ量1→0: ノイズの中から実体が「解像」する
+ *  消失 = グリッチ量0→1 + フェード: 像が引き裂かれて蒸発する
+ *  掴み = 短いグリッチパルス (現実が一瞬ほつれる手応え)
  *
- * ピクセルアクセスは cropProvider(bbox) 注入 — 検出エンジンには無依存。 */
+ * 対象のクロップ画像を約2秒ごとにキャッシュし、消失時はその最後の姿を使う。
+ * ピクセルアクセスは cropProvider 注入 — 検出エンジンには無依存。 */
 
-class EchoLayer {
+const THREE_CDN = 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js';
+
+const FRAG = `
+precision highp float;
+varying vec2 vUv;
+uniform sampler2D uTex;
+uniform float uAmp;    // グリッチ量 0..1
+uniform float uAlpha;
+uniform float uTime;
+uniform float uSeed;
+
+float hash(float n) { return fract(sin(n) * 43758.5453123); }
+float hash2(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123); }
+
+void main() {
+  vec2 uv = vUv;
+  float tq = floor(uTime * 16.0);            // 時間量子化 (フレームを刻むジッター)
+
+  // --- スライス変位: 横帯ごとにランダム横ズレ ---
+  float band = floor(uv.y * 22.0);
+  float on = step(0.55, hash(band * 7.13 + tq + uSeed));
+  float shift = (hash(band * 3.7 + tq * 1.31 + uSeed) - 0.5) * 0.42 * uAmp * on;
+  uv.x += shift;
+
+  // --- 縦の細スライスにも僅かな揺れ ---
+  float col = floor(uv.x * 40.0);
+  uv.y += (hash(col + tq * 0.7 + uSeed * 2.0) - 0.5) * 0.06 * uAmp * step(0.8, hash(col + tq));
+
+  if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) discard;
+
+  // --- RGB分離 (色収差) ---
+  float off = 0.016 * uAmp * (0.4 + 0.6 * hash(tq + uSeed));
+  float r = texture2D(uTex, uv + vec2(off, 0.0)).r;
+  vec4 gs = texture2D(uTex, uv);
+  float b = texture2D(uTex, uv - vec2(off, 0.0)).b;
+  vec3 colr = vec3(r, gs.g, b);
+
+  // --- ノイズディゾルブ: グリッチ量に応じてピクセルが欠落 ---
+  float n = hash2(uv * vec2(97.0, 61.0) + uSeed + tq * 0.13);
+  if (n < uAmp * 0.72) discard;
+
+  // --- 走査線 + 欠落縁のわずかな発光 ---
+  colr *= 0.92 + 0.08 * sin(uv.y * 480.0);
+  float edge = smoothstep(uAmp * 0.72, uAmp * 0.72 + 0.06, n);
+  colr += (1.0 - edge) * vec3(0.55) * uAmp;
+
+  gl_FragColor = vec4(colr, uAlpha * gs.a);
+}`;
+
+const VERT = `
+varying vec2 vUv;
+void main() {
+  // ImageBitmapはflipY無効 + Y反転正射影のため、UVはそのままで正立する
+  vUv = uv;
+  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+}`;
+
+function easeOutCubic(u) { return 1 - Math.pow(1 - u, 3); }
+function easeInCubic(u) { return u * u * u; }
+
+class GlitchLayer {
   constructor(stage, bus, opts = {}) {
     this.stage = stage;
     this.bus = bus;
     this.opts = Object.assign({
-      cropProvider: null,       // async (bbox[0-1]) => ImageBitmap | null
+      cropProvider: null,
       cacheIntervalMs: 2000,
-      lifeMs: 3600,
-      intervalMs: 33
+      inMs: 620, outMs: 900, pulseMs: 380
     }, opts);
     this.enabled = false;
-    this.canvas = null;
-    this.ctx = null;
-    this.imprints = [];          // {bitmap, bbox, born}
-    this._cache = new Map();     // trackId → {bitmap, bbox, at}
+    this.T = null;
+    this.renderer = null; this.scene = null; this.camera = null; this.canvas = null;
+    this.fx = [];               // {mesh, mode, born, life}
+    this._cache = new Map();    // trackId → {bitmap, bbox, at}
     this._capturing = new Set();
-    this._timer = null;
     this._unsubs = [];
-    this._filterOk = null;
+    this._raf = 0;
   }
 
-  enable() {
+  async init() {
+    if (this.T) return;
+    const T = this.T = await import(THREE_CDN);
+    this.canvas = document.createElement('canvas');
+    Object.assign(this.canvas.style, {
+      position: 'absolute', inset: '0', width: '100%', height: '100%',
+      zIndex: 2, pointerEvents: 'none'
+    });
+    this.renderer = new T.WebGLRenderer({ canvas: this.canvas, alpha: true, antialias: false, preserveDrawingBuffer: true });
+    this.renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
+    this.scene = new T.Scene();
+    this.camera = new T.OrthographicCamera(0, 1, 0, 1, -1, 1);
+    this._quad = new T.PlaneGeometry(1, 1);
+  }
+
+  async enable() {
+    await this.init();
     if (this.enabled) return;
     this.enabled = true;
-    if (!this.canvas) {
-      this.canvas = document.createElement('canvas');
-      Object.assign(this.canvas.style, {
-        position: 'absolute', inset: '0', width: '100%', height: '100%',
-        zIndex: 1, pointerEvents: 'none'
-      });
-      this.ctx = this.canvas.getContext('2d');
-      this._filterOk = typeof this.ctx.filter === 'string';
-    }
     this.stage.appendChild(this.canvas);
-
-    const cacheCrop = (obj) => this._cacheCrop(obj);
+    const cacheCrop = (o) => this._cacheCrop(o);
     this._unsubs = [
-      this.bus.on('object:appeared', cacheCrop),
+      this.bus.on('object:appeared', async (o) => {
+        const bmp = await this._grab(o.bbox);
+        if (bmp) this._spawn(bmp, o.bbox, 'in', this.opts.inMs);
+        this._cacheCrop(o);
+      }),
       this.bus.on('object:updated', cacheCrop),
-      this.bus.on('object:lost', (obj) => this._onLost(obj))
+      this.bus.on('object:lost', (o) => {
+        const c = this._cache.get(o.id);
+        if (!c) return;
+        this._cache.delete(o.id);
+        this._spawn(c.bitmap, o.bbox || c.bbox, 'out', this.opts.outMs);
+      }),
+      this.bus.on('object:grabbed', async (o) => {
+        const bmp = await this._grab(o.bbox);
+        if (bmp) this._spawn(bmp, o.bbox, 'pulse', this.opts.pulseMs);
+      })
     ];
-    this._timer = setInterval(() => this._draw(), this.opts.intervalMs);
+    let lastRaf = 0;
+    const loop = () => {
+      if (!this.enabled) return;
+      lastRaf = performance.now();
+      this._render();
+      this._raf = requestAnimationFrame(loop);
+    };
+    this._raf = requestAnimationFrame(loop);
+    this._fallback = setInterval(() => {
+      if (this.enabled && performance.now() - lastRaf > 250) this._render();
+    }, 33);
   }
 
   disable() {
     this.enabled = false;
+    cancelAnimationFrame(this._raf);
+    if (this._fallback) { clearInterval(this._fallback); this._fallback = null; }
     for (const u of this._unsubs) u();
     this._unsubs = [];
-    if (this._timer) { clearInterval(this._timer); this._timer = null; }
     if (this.canvas && this.canvas.parentNode) this.canvas.parentNode.removeChild(this.canvas);
+    for (const fx of this.fx) this._dispose(fx);
+    this.fx = [];
     for (const [, c] of this._cache) c.bitmap.close();
     this._cache.clear();
-    for (const im of this.imprints) im.bitmap.close();
-    this.imprints = [];
   }
 
-  /* 追跡中の姿を静かにキャッシュ (個体ごとに約2秒に1回) */
-  async _cacheCrop(obj) {
+  async _grab(bbox) {
+    if (!this.opts.cropProvider) return null;
+    try { return await this.opts.cropProvider(bbox); } catch (_) { return null; }
+  }
+
+  async _cacheCrop(o) {
     if (!this.enabled || !this.opts.cropProvider) return;
-    const prev = this._cache.get(obj.id);
+    const prev = this._cache.get(o.id);
     const now = performance.now();
     if (prev && now - prev.at < this.opts.cacheIntervalMs) return;
-    if (this._capturing.has(obj.id)) return;
-    this._capturing.add(obj.id);
-    try {
-      const bitmap = await this.opts.cropProvider(obj.bbox);
-      if (bitmap) {
-        if (this._cache.has(obj.id)) this._cache.get(obj.id).bitmap.close();
-        this._cache.set(obj.id, { bitmap, bbox: [...obj.bbox], at: now });
-      }
-    } catch (_) { /* キャッシュ失敗は無視 */ }
-    this._capturing.delete(obj.id);
-  }
-
-  _onLost(obj) {
-    const c = this._cache.get(obj.id);
-    if (!c) return;
-    this._cache.delete(obj.id);
-    this.imprints.push({
-      bitmap: c.bitmap,
-      bbox: obj.bbox ? [...obj.bbox] : c.bbox,   // 最後に居た位置
-      born: performance.now()
-    });
-  }
-
-  _draw() {
-    const dpr = Math.min(devicePixelRatio || 1, 2);
-    const W = Math.round(this.canvas.clientWidth * dpr);
-    const H = Math.round(this.canvas.clientHeight * dpr);
-    if (!W || !H) return; // レイアウト途中の0サイズをスキップ
-    if (this.canvas.width !== W || this.canvas.height !== H) {
-      this.canvas.width = W; this.canvas.height = H;
+    if (this._capturing.has(o.id)) return;
+    this._capturing.add(o.id);
+    const bmp = await this._grab(o.bbox);
+    if (bmp) {
+      if (this._cache.has(o.id)) this._cache.get(o.id).bitmap.close();
+      this._cache.set(o.id, { bitmap: bmp, bbox: [...o.bbox], at: now });
     }
-    const ctx = this.ctx;
-    ctx.clearRect(0, 0, W, H);
+    this._capturing.delete(o.id);
+  }
+
+  _spawn(bitmap, bbox, mode, life) {
+    const T = this.T;
+    const tex = new T.CanvasTexture(bitmap);
+    tex.colorSpace = T.SRGBColorSpace;
+    const mat = new T.ShaderMaterial({
+      vertexShader: VERT, fragmentShader: FRAG, transparent: true, depthWrite: false,
+      side: T.DoubleSide, // Y反転正射影では巻き順が逆転し背面カリングされるため
+
+      uniforms: {
+        uTex: { value: tex },
+        uAmp: { value: mode === 'in' ? 1 : 0 },
+        uAlpha: { value: 1 },
+        uTime: { value: 0 },
+        uSeed: { value: Math.random() * 100 }
+      }
+    });
+    const mesh = new T.Mesh(this._quad, mat);
+    mesh.position.set(bbox[0] + bbox[2] / 2, bbox[1] + bbox[3] / 2, 0);
+    mesh.scale.set(bbox[2], bbox[3], 1);
+    this.scene.add(mesh);
+    this.fx.push({ mesh, mat, tex, bitmap, mode, born: performance.now(), life });
+  }
+
+  _dispose(fx) {
+    this.scene.remove(fx.mesh);
+    fx.tex.dispose();
+    fx.mat.dispose();
+    if (fx.mode !== 'in') { try { fx.bitmap.close(); } catch (_) {} } // inは即時crop (呼び手が持たない)
+    else { try { fx.bitmap.close(); } catch (_) {} }
+  }
+
+  _resize() {
+    const w = this.stage.clientWidth, h = this.stage.clientHeight;
+    if (!w || !h) return;
+    const pr = this.renderer.getPixelRatio();
+    if (this.canvas.width !== Math.round(w * pr)) this.renderer.setSize(w, h, false);
+  }
+
+  _render() {
+    this._resize();
     const now = performance.now();
-
-    this.imprints = this.imprints.filter(im => {
-      const t = (now - im.born) / this.opts.lifeMs;
-      if (t >= 1) { im.bitmap.close(); return false; }
-      const fade = Math.pow(1 - t, 1.5);
-      const rise = -t * 0.035 * H;                 // わずかに浮き上がる
-      const grow = 1 + t * 0.05;
-      const x = im.bbox[0] * W, y = im.bbox[1] * H + rise;
-      const w = im.bbox[2] * W * grow, h = im.bbox[3] * H * grow;
-      const cx = x + (im.bbox[2] * W - w) / 2;
-
-      ctx.save();
-      ctx.globalAlpha = 0.85 * fade;
-      if (this._filterOk) ctx.filter = `blur(${(t * 9).toFixed(1)}px) saturate(${1 - t * 0.6})`;
-      ctx.drawImage(im.bitmap, cx, y, w, h);
-      ctx.filter = 'none';
-      // 縁のわずかな光 — 「記憶になった」ことの記号
-      ctx.globalAlpha = 0.5 * fade;
-      ctx.strokeStyle = 'rgba(255,255,255,.75)';
-      ctx.lineWidth = 1 * dpr;
-      ctx.strokeRect(cx, y, w, h);
-      ctx.restore();
+    this.fx = this.fx.filter(fx => {
+      const u = (now - fx.born) / fx.life;
+      if (u >= 1) { this._dispose(fx); return false; }
+      fx.mat.uniforms.uTime.value = now / 1000;
+      if (fx.mode === 'in') {
+        // ノイズ → 実体へ「解像」。終盤はほぼ透明にして実映像へ受け渡す
+        fx.mat.uniforms.uAmp.value = 1 - easeOutCubic(u);
+        fx.mat.uniforms.uAlpha.value = u < 0.75 ? 1 : 1 - (u - 0.75) / 0.25;
+      } else if (fx.mode === 'out') {
+        fx.mat.uniforms.uAmp.value = easeInCubic(Math.min(1, u * 1.25));
+        fx.mat.uniforms.uAlpha.value = 1 - easeInCubic(u);
+      } else { // pulse
+        const k = Math.sin(u * Math.PI);
+        fx.mat.uniforms.uAmp.value = 0.55 * k;
+        fx.mat.uniforms.uAlpha.value = 0.9 * k;
+      }
       return true;
     });
+    this.renderer.render(this.scene, this.camera);
   }
 }
 
@@ -2515,7 +2691,7 @@ $('chk-three').onchange = async (e) => {
 };
 
 /* ---------- 拡張レイヤー (サンプル): チェックボックスで個別ON/OFF ---------- */
-let handLayer = null, soundLayer = null, echoLayer = null;
+let handLayer = null, flowLayer = null, glitchLayer = null;
 
 $('ext-hand').onchange = async (e) => {
   if (e.target.checked) {
@@ -2554,25 +2730,35 @@ bus.on('gesture:pinch', ({ hand, x, y }) => {
   }
 });
 
-$('ext-sound').onchange = async (e) => {
+$('ext-flow').onchange = async (e) => {
   if (e.target.checked) {
-    if (!soundLayer) soundLayer = new SoundLayer(bus);
-    await soundLayer.enable();
-    log('サウンドスケープ ON — 居るものが鳴り続け、位置がパン、大きさが音量', 'ok');
-  } else if (soundLayer) {
-    soundLayer.disable();
-    log('サウンド OFF', '');
+    if (!flowLayer) flowLayer = new FlowLayer(stage, bus);
+    try {
+      await flowLayer.enable();
+      log('パーティクルフロー ON — 光の群れが同定物に棲みつきます', 'ok');
+    } catch (err) {
+      log(`パーティクルフロー失敗: ${err.message}`, 'err');
+      e.target.checked = false;
+    }
+  } else if (flowLayer) {
+    flowLayer.disable();
+    log('パーティクルフロー OFF', '');
   }
 };
 
-$('ext-echo').onchange = (e) => {
+$('ext-glitch').onchange = async (e) => {
   if (e.target.checked) {
-    if (!echoLayer) echoLayer = new EchoLayer(stage, bus, { cropProvider: cropFromPreview });
-    echoLayer.enable();
-    log('残像 ON — 消えたものの姿がその場に焼き付いて消えます', 'ok');
-  } else if (echoLayer) {
-    echoLayer.disable();
-    log('残像 OFF', '');
+    if (!glitchLayer) glitchLayer = new GlitchLayer(stage, bus, { cropProvider: cropFromPreview });
+    try {
+      await glitchLayer.enable();
+      log('グリッチ具現化 ON — 出現は解像、消失は蒸発、掴みはほつれ', 'ok');
+    } catch (err) {
+      log(`グリッチ具現化失敗: ${err.message}`, 'err');
+      e.target.checked = false;
+    }
+  } else if (glitchLayer) {
+    glitchLayer.disable();
+    log('グリッチ具現化 OFF', '');
   }
 };
 
@@ -2594,8 +2780,8 @@ window.__rvw = {
   bus, engine, store, cropFromPreview,
   get source() { return source; },
   get handLayer() { return handLayer; },
-  get soundLayer() { return soundLayer; },
-  get echoLayer() { return echoLayer; }
+  get flowLayer() { return flowLayer; },
+  get glitchLayer() { return glitchLayer; }
 };
 
 /* ---------- 起動 ---------- */

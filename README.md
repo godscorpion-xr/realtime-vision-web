@@ -128,10 +128,10 @@ UIの「拡張レイヤー」カードから個別にON/OFF。全て既存コー
 
 | 拡張 | 内容 | 実装 |
 |---|---|---|
-| ✋ ハンドトラッキング | MediaPipe Hands。21点骨格を左右色分け描画。親指-人差し指のピンチで `gesture:pinch` 発行 (掴む操作の基本)。GPU→CPU自動フォールバック | [hand-layer.js](src/ext/hand-layer.js) |
-| 🔮 3D演出 | Three.js。パルスリング+軌跡+星座線 | [three-layer.js](src/viz/three-layer.js) |
-| 🔊 サウンド | WebAudio生成音。出現=上昇音/消失=下降音/初回同定=チャイム。同じ種類は同じ音高 (ペンタトニック)、位置でパン | [sound-layer.js](src/ext/sound-layer.js) |
-| 👻 残響 | 消えたものの軌跡を彗星型ゴーストが数秒なぞって消える (記憶と表現の接続例) | [echo-layer.js](src/ext/echo-layer.js) |
+| ✋ ハンドトラッキング | MediaPipe Hands。21点骨格を左右色分け描画。親指-人差し指のピンチで `gesture:pinch` / 物体上なら `object:grabbed` | [hand-layer.js](src/ext/hand-layer.js) |
+| 🔮 3Dシジル | 透視投影のワイヤー多面体+傾斜軌道リング+周回衛星。出現=ばね実体化 / 消失=粒子消散 / 掴み=衝撃波 | [three-layer.js](src/viz/three-layer.js) |
+| ✨ パーティクルフロー | 同定物を周回する連続した光のリボン (傾いた楕円LineLoop×3、彗星の光が線上を流れる、先頭=白熱)。出現=螺旋収束 / 消失=展開霧散 / 掴み=半径が弾む | [flow-layer.js](src/ext/flow-layer.js) |
+| ⚡ グリッチ具現化 | 出現/消失を実映像クロップへのシェーダーで演出 (スライス変位+RGB分離+ノイズディゾルブ+走査線)。出現=ノイズから解像 / 消失=引き裂かれて蒸発 / 掴み=現実がほつれるパルス | [glitch-layer.js](src/ext/glitch-layer.js) |
 
 手の検証は `?img=assets/hand.jpg` でテスト画像を差し替えて行える。
 

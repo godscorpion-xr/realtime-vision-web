@@ -11,8 +11,8 @@ import { BroadcastTransport, NullTransport, WebSocketTransport } from './net/tra
 import { ClipIdentifier, parseLabelGroups } from './identify/identifier.js';
 import { ThreeLayer } from './viz/three-layer.js';
 import { HandLayer } from './ext/hand-layer.js';
-import { SoundLayer } from './ext/sound-layer.js';
-import { EchoLayer } from './ext/echo-layer.js';
+import { FlowLayer } from './ext/flow-layer.js';
+import { GlitchLayer } from './ext/glitch-layer.js';
 
 const $ = (id) => document.getElementById(id);
 const sessionId = (crypto.randomUUID ? crypto.randomUUID() : String(Date.now())).slice(0, 8);
@@ -266,7 +266,7 @@ $('chk-three').onchange = async (e) => {
 };
 
 /* ---------- 拡張レイヤー (サンプル): チェックボックスで個別ON/OFF ---------- */
-let handLayer = null, soundLayer = null, echoLayer = null;
+let handLayer = null, flowLayer = null, glitchLayer = null;
 
 $('ext-hand').onchange = async (e) => {
   if (e.target.checked) {
@@ -305,25 +305,35 @@ bus.on('gesture:pinch', ({ hand, x, y }) => {
   }
 });
 
-$('ext-sound').onchange = async (e) => {
+$('ext-flow').onchange = async (e) => {
   if (e.target.checked) {
-    if (!soundLayer) soundLayer = new SoundLayer(bus);
-    await soundLayer.enable();
-    log('サウンドスケープ ON — 居るものが鳴り続け、位置がパン、大きさが音量', 'ok');
-  } else if (soundLayer) {
-    soundLayer.disable();
-    log('サウンド OFF', '');
+    if (!flowLayer) flowLayer = new FlowLayer(stage, bus);
+    try {
+      await flowLayer.enable();
+      log('パーティクルフロー ON — 光の群れが同定物に棲みつきます', 'ok');
+    } catch (err) {
+      log(`パーティクルフロー失敗: ${err.message}`, 'err');
+      e.target.checked = false;
+    }
+  } else if (flowLayer) {
+    flowLayer.disable();
+    log('パーティクルフロー OFF', '');
   }
 };
 
-$('ext-echo').onchange = (e) => {
+$('ext-glitch').onchange = async (e) => {
   if (e.target.checked) {
-    if (!echoLayer) echoLayer = new EchoLayer(stage, bus, { cropProvider: cropFromPreview });
-    echoLayer.enable();
-    log('残像 ON — 消えたものの姿がその場に焼き付いて消えます', 'ok');
-  } else if (echoLayer) {
-    echoLayer.disable();
-    log('残像 OFF', '');
+    if (!glitchLayer) glitchLayer = new GlitchLayer(stage, bus, { cropProvider: cropFromPreview });
+    try {
+      await glitchLayer.enable();
+      log('グリッチ具現化 ON — 出現は解像、消失は蒸発、掴みはほつれ', 'ok');
+    } catch (err) {
+      log(`グリッチ具現化失敗: ${err.message}`, 'err');
+      e.target.checked = false;
+    }
+  } else if (glitchLayer) {
+    glitchLayer.disable();
+    log('グリッチ具現化 OFF', '');
   }
 };
 
@@ -345,8 +355,8 @@ window.__rvw = {
   bus, engine, store, cropFromPreview,
   get source() { return source; },
   get handLayer() { return handLayer; },
-  get soundLayer() { return soundLayer; },
-  get echoLayer() { return echoLayer; }
+  get flowLayer() { return flowLayer; },
+  get glitchLayer() { return glitchLayer; }
 };
 
 /* ---------- 起動 ---------- */
